@@ -140,7 +140,7 @@ a{color:var(--cyan)}
     Every meter on this page is computed from your actual audio, in your browser.
     Nothing is uploaded anywhere: the audio never leaves this tab.</p>
     <div class="pills">
-      <span class="pill">core <b>73/73 tests</b></span>
+      <span class="pill">core <b>93/93 tests</b></span>
       <span class="pill">24-band dynamic EQ</span>
       <span class="pill">pink-noise skeleton</span>
       <span class="pill">seeded · deterministic</span>
@@ -297,7 +297,7 @@ a{color:var(--cyan)}
     <h2>Where the native plugin stands</h2>
     <p class="small mut">This page is the live test surface. The real product — a clean-room native Windows VST3 for
     FL Studio — is built in verified hourly cycles, 24/7 until <b>22 Dec 2026, 04:48 CET</b>.
-    Verified state as of <b>2026-12-15</b>: test suite now <b>73 passed, 0 failed</b> (was 63/63).</p>
+    Verified state as of <b>2026-12-15</b>: test suite now <b>93 passed, 0 failed</b> (was 85/85).</p>
     <div class="steps">
       <div class="step"><div class="n">PHASE 1 · CORE CHAIN</div><h4>Mastering core <span class="tag">✓ 24/24</span></h4>
         <p>Trim, mono-maker, EQ, glue, ADAA tanh saturation, true-peak limiter. Ceiling never exceeded on adversarial
@@ -327,10 +327,25 @@ a{color:var(--cyan)}
         ceiling −1.248 dBTP held under width 2 + boosts (guard off); skeleton tone +3.000 dB = desired;
         dynamic cut −6.000 dB; skeleton+dynamic coexist (−3.000 dB net); side kill −59.2 dBFS, mono kept;
         mono guard cap 0.125 on wide material. All-modules CPU 24.3% of one core on the build VM.</p></div>
-      <div class="step"><div class="n">NEXT SLICE</div><h4>FDN reverb <span class="tag next">queued</span></h4>
-        <p>FDN reverb + placement, then vocal cleaner, 48 kHz/32-bit sample generation with spectral
-        cut-and-replace, VST3 wrapper with Glossy Glow UI, AI agent sync, hardening. WOLA repair path
-        integration (2047-sample latency into PDC) still owed.</p></div>
+      <div class="step"><div class="n">PHASE 7 · SLICE (f) · 2026-12-15</div><h4>FDN reverb + placement <span class="tag">✓ 85/85</span></h4>
+        <p>Landed verified standalone — <b>not yet wired into the core chain</b>. 16 prime-length delay lines,
+        Hadamard feedback, per-band RT60 design, early reflections, decorrelated mono-compatible return.
+        Measured: flat RT60 design 1.000 s, Schroeder-measured 0.948 s; damped design 2.400 s low / 1.200 s
+        at 4 kHz, measured 2.360 s / 1.196 s; tail correlation −0.007, mono fold-down loss −3.04 dB (no
+        cancellation), width 0 = exact mono return; silence exact before pre-delay; stable at RT60 12 s;
+        disabled bit-identical; CPU 1.41% of one core on the build VM. Placement formulas are provisional
+        defaults, labelled as such.</p></div>
+      <div class="step"><div class="n">PHASE 8 · REPAIR INTEGRATION · 2026-12-15</div><h4>WOLA repair wired into the chain <span class="tag">✓ 93/93</span></h4>
+        <p>Opt-in spectral hiss gate after DC/trim, before mono-maker/EQ/compressor/limiter; gate off =
+        bit-identical chain at 104 samples latency, gate on = 2151 samples (2047 declared into PDC),
+        bypass null exact at total latency. Measured end-to-end: learn-on-noise then freeze, noise-band
+        −13.82 dB with tone −0.02 dB; ceiling −1.253 dBTP held (ceiling −1.0); toggle resets repair state
+        (no stale tail); repair-on core CPU 8.2% of one core on the build VM. Web preview does not run
+        this native repair path — approximation labelled, not hidden.</p></div>
+      <div class="step"><div class="n">NEXT SLICE</div><h4>Vocal cleaner <span class="tag next">queued</span></h4>
+        <p>De-ess / de-plosive / resonance control on the dynamic-EQ bank and WOLA foundations, then
+        48 kHz/32-bit sample generation with spectral cut-and-replace, VST3 wrapper with Glossy Glow UI,
+        AI agent sync, hardening.</p></div>
     </div>
     <h3 style="margin-top:18px">Honest reds &amp; preview limits</h3>
     <ul class="tight">
