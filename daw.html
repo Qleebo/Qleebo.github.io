@@ -122,6 +122,8 @@
       <button id="toneBtn" disabled>Test tone 440 Hz</button>
       <span class="pill" id="enginePill">audio: <b>not started</b></span>
       <span class="pill" id="srPill">sample rate: <b>—</b></span>
+      <span class="pill" id="transportPill">enhancer control transport: <b>detecting…</b></span>
+      <span class="pill" id="latencyPill">latency: <b>declared lead 0 + enhancer 0 samples</b>; browser base/output: — (start audio); quantum 128 frames is a deadline, not latency</span>
     </div>
   </section>
 
@@ -157,13 +159,14 @@
       <button class="small" id="holdReset">Reset peak hold</button>
     </div>
     <p class="note">Correlation is the uncentred L/R snapshot coefficient (−1…+1; per-band centred values in Phase toolkit);
-    peak hold is the highest sample peak measured at the output since reset — a sample peak, not true peak.</p>
+    master peaks/correlation/peak-hold are tapped post-A/B-switch at the output bus (so bypass
+    shows bypass; metronome routes direct to destination and is excluded) — sample peak, not true peak.</p>
   </section>
 
   <section class="card">
     <h2>Lead — piano + 16-step sequencer</h2>
     <p class="sub" id="leadEngineNote">Lead voice: PolyBLEP sawtooth in an AudioWorklet (band-limited
-    discontinuity correction). If the worklet cannot load, the page falls back to a native sawtooth
+    discontinuity correction, preallocated 32-voice pool, quietest-voice steal, declared latency 0 samples). If the worklet cannot load, the page falls back to a native sawtooth
     oscillator and says so here — it will not pretend otherwise.</p>
     <div class="piano" id="piano" style="margin:12px 0"></div>
     <div class="seq" id="seq"></div>
@@ -237,7 +240,7 @@
       </div>
       <div class="ctl">
         <label>A/B bypass <output id="o-ab">processed</output></label>
-        <button id="abBtn" style="width:100%;margin-top:6px" disabled>Hear bypass (loudness-matched)</button>
+        <button id="abBtn" style="width:100%;margin-top:6px" disabled>Hear bypass (RMS-matched)</button>
         <p id="abNote">Match gain is computed from measured pre/post RMS at the moment you switch,
         so louder does not win by default.</p>
       </div>
@@ -251,8 +254,11 @@
     Pink-noise skeleton = deterministic noise shaping, <b>not generative AI</b>. Membrane =
     circular-membrane Bessel modal bank (ness MIT findings); magnet = Jiles–Atherton hysteresis
     reimplemented from published equations (AnalogTapeModel GPL: findings only, no code copied).
-    Enhancer runs in an AudioWorklet loading the same qleebo-dsp.js; if that fails it is
-    bypassed and labelled unavailable — never faked. <span class="pill" id="enhStatus">enhancer: not started</span></p>
+    Enhancer runs in an AudioWorklet as allocation-free in-place modal/JA processors
+    mirroring the qleebo-dsp.js formulas exactly (differential-tested in Node; the library
+    process() calls allocate per block, so they cannot run in the audio thread). Amounts are
+    smoothed over 64 samples in 8-sample sub-blocks; settled zero is exact identity. If the
+    worklet fails it is bypassed and labelled unavailable — never faked. <span class="pill" id="enhStatus">enhancer: not started</span></p>
     <div class="lab" style="margin-top:12px">
       <div class="ctl"><label>Stereo width (side gain) <output id="o-width">100%</output></label>
         <input type="range" id="p-width" min="0" max="150" step="1" value="100">
@@ -265,7 +271,7 @@
         snapshot and true peak (8-phase Hann sinc radius-192 estimator, edge max(zero-pad, reflect))
         does not rise; otherwise it stays off. Never dry-blended.</p></div>
       <div class="ctl"><label>Per-band correlation / mono-fold loss</label>
-        <p id="bandCorr" style="font-variant-numeric:tabular-nums">start audio + play — measured from L/R analysers (FFT cross-spectrum)</p>
+        <p id="bandCorr" style="font-variant-numeric:tabular-nums">start audio + play — measured from processed-chain L/R analysers, pre-A/B-switch (FFT cross-spectrum)</p>
         <p>Mono-bass: mono-maker side high-pass above (verified offline below).</p></div>
       <div class="ctl"><label>Membrane tune <output id="o-memF">110 Hz</output></label>
         <input type="range" id="p-memF" min="60" max="250" step="1" value="110">
@@ -308,12 +314,14 @@
 
   <section class="card">
     <h2>AUTO — fully dynamic automatic mixing + mastering</h2>
-    <p class="sub">Best of 8 seeded candidates under declared objective (offline render, seconds-scale; controller path is the realtime one) — not a taste guarantee.
+    <p class="sub">Best of 8 seeded candidates under declared objective (offline render, seconds-scale on the main thread; a realtime controller exists in qleebo-dsp.js but is not wired on this page) — not a taste guarantee.
     Analyse (LUFS/true-peak/pink/correlation/crest/sibilance; masking in stem ducking) → auto-mix stems
     (FxNorm levels + collision ducking) → auto-master (corrective EQ → mono-bass guard →
-    de-ess → JA tape → parallel/OTT/DET → translation guard → clipper → loudness gain → ceiling enforcement).
+    de-ess → JA tape → parallel/OTT/DET → polarity/HP/air/width/space → translation guard → clipper → loudness gain → ceiling enforcement).
     Seeded optimiser evaluates candidates on the full signal; baseline always included,
-    so never worse by the declared objective. Every move logged with measured delta + reason.
+    so never worse by the declared objective. Move log shows delta + reason per move and
+    evidence where the engine provides it (missing evidence is labelled; a null margin
+    reads “margin not measured”, never invented).
     Tier 0 ceiling enforced + objective penalty; aesthetic never trades against ceiling. Strength 0 = raw stem sum / bit-identical master bypass.</p>
     <div class="lab" style="margin-top:12px">
       <div class="ctl"><label>Target preset</label>
@@ -334,7 +342,7 @@
         <input type="range" id="mPunch" min="0" max="100" value="30">
         <label>Space <output id="o-mSpace">20%</output></label>
         <input type="range" id="mSpace" min="0" max="100" value="20"></div>
-      <div class="ctl"><label>Run on generated demo stems (synthetic, no music files)</label>
+      <div class="ctl"><label>Run on generated demo stems (1.0 s synthetic at 22050 Hz, no music files; readout is for that signal/rate only)</label>
         <button id="autoBtn" class="primary" style="width:100%">▶ AUTO MIX + MASTER</button>
         <p id="autoRead" style="font-variant-numeric:tabular-nums">not run yet</p>
         <div id="autoMoves" style="font-size:12px;white-space:pre-wrap"></div></div>
@@ -536,48 +544,499 @@ paintSeq();
 $("seqClear").onclick = () => { pattern = {}; paintSeq(); logEvent("seq", "pattern cleared"); };
 $("seqDefault").onclick = () => { pattern = Object.assign({}, DEMO_PATTERN); paintSeq(); logEvent("seq", "demo pattern restored"); };
 
-/* ---------- PolyBLEP worklet ---------- */
-function workletMain() {
-  function polyblep(t, dt) {
-    if (t < dt) { t /= dt; return t + t - t * t - 1; }
-    if (t > 1 - dt) { t = (t - 1) / dt; return t * t + t + t + 1; }
-    return 0;
+/* ---------- AudioWorklet source: PolyBLEP lead + membrane/magnet enhancer ----------
+   Single self-contained source (both processors + SPSC ring), extracted and
+   simulation-tested by website/tests/worklet-sim.test.mjs between the markers.
+   HARD rules: zero allocation / locks / I/O / logging in process(); bounded
+   loops; subnormals flushed (|x| < 1e-30 -> 0); non-finite input sanitised;
+   amount params smoothed in 8-sample sub-blocks over a 64-sample ramp;
+   structural params rebuild coefficients into preallocated arrays on control
+   change only (message handler or ring drain at block start, never per
+   sample, no allocation either way); declared algorithmic latency 0 samples
+   for both processors (no lookahead/FFT; the JA DC-blocker is phase shift,
+   not a sample delay). Modal/JA formulas mirror qleebo-dsp.js exactly
+   (Bessel ratios/weights, R, c = 2(1-R)sin(theta)w; JA constants/RK4/DC
+   blocker) as allocation-free in-place processors, because the library
+   process() calls allocate a Float64Array per call and cannot run in the
+   hot path. Differential-tested against qleebo-dsp.js in the sim oracle. */
+/*WORKLET-SRC-BEGIN*/
+function qleeboWorkletMain() {
+  "use strict";
+  var VOICE_CAP = 32;
+  var PARAM_FIELDS = ["memF", "memAmt", "memT60", "memStrike", "pinkAmt", "jaAmt", "jaBias", "jaAsym"];
+  var LATENCY_SAMPLES = { lead: 0, enhancer: 0 };
+  var Base = (typeof AudioWorkletProcessor !== "undefined") ? AudioWorkletProcessor
+    : class { constructor() { this.port = { onmessage: null }; } };
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function finiteOr(v, fallback) { return (typeof v === "number" && isFinite(v)) ? v : fallback; }
+  function sanitizeFlush(x) {
+    if (typeof x !== "number" || x !== x || x === Infinity || x === -Infinity) return 0;
+    if (x < 1e-30 && x > -1e-30) return 0;
+    return x;
   }
-  class PolyBlepSaw extends AudioWorkletProcessor {
-    constructor() {
-      super(); this.voices = [];
-      this.port.onmessage = e => {
-        const m = e.data;
-        if (m.type === "on") this.voices.push({ freq:m.freq, vel:m.vel, phase:0,
-          start:m.start, off:(m.dur ? m.start + m.dur : Infinity), env:0, stage:"attack" });
-        if (m.type === "off") this.voices.forEach(v => {
-          if (Math.abs(v.freq - m.freq) < 0.01 && v.off === Infinity) v.off = m.time;
-        });
-        if (m.type === "allOff") this.voices.forEach(v => { if (v.off === Infinity) v.off = m.time; });
-      };
+
+  /* SPSC ring for enhancer parameter frames (8 float32 per frame, field order
+     PARAM_FIELDS). Producer = main thread, consumer = audio thread.
+     SharedArrayBuffer when cross-origin isolated; plain ArrayBuffer attach
+     only for tests. Head/tail are monotonic int32 sequence counters;
+     Atomics.store/load are sequentially consistent, so frame data written
+     before the head store is visible after the consumer loads that head.
+     Overflow drops the incoming frame and counts it, never overwrites
+     unread data. Consumer drains with latest-wins coalescing: intermediate
+     parameter frames in one quantum are superseded by the last one. */
+  class SpscRing {
+    constructor(buffer, capacity) {
+      this.buffer = buffer; this.capacity = capacity; this.mask = capacity - 1;
+      this.head = new Int32Array(buffer, 0, 4); // [head, tail, dropped, capacity]
+      this.data = new Float32Array(buffer, 16, capacity * 8);
+    }
+    static byteLength(capacity) { return 16 + capacity * 32; }
+    static create(capacity) {
+      if (!(capacity > 0) || (capacity & (capacity - 1)) !== 0)
+        throw new RangeError("SpscRing capacity must be a power of two");
+      var buffer = (typeof SharedArrayBuffer !== "undefined")
+        ? new SharedArrayBuffer(SpscRing.byteLength(capacity))
+        : new ArrayBuffer(SpscRing.byteLength(capacity));
+      var ring = new SpscRing(buffer, capacity);
+      Atomics.store(ring.head, 3, capacity);
+      return ring;
+    }
+    static attach(buffer, capacity) {
+      if (!(capacity > 0) || (capacity & (capacity - 1)) !== 0)
+        throw new RangeError("SpscRing capacity must be a power of two");
+      return new SpscRing(buffer, capacity);
+    }
+    size() { return (Atomics.load(this.head, 0) - Atomics.load(this.head, 1)) | 0; }
+    droppedCount() { return Atomics.load(this.head, 2); }
+    push(frame) {
+      var head = Atomics.load(this.head, 0), tail = Atomics.load(this.head, 1);
+      if (((head - tail) | 0) >= this.capacity) { Atomics.add(this.head, 2, 1); return false; }
+      var base = (head & this.mask) * 8;
+      for (var i = 0; i < 8; i++) this.data[base + i] = frame[i];
+      Atomics.store(this.head, 0, head + 1);
+      return true;
+    }
+    popInto(out) {
+      var head = Atomics.load(this.head, 0), tail = Atomics.load(this.head, 1);
+      if (((head - tail) | 0) <= 0) return false;
+      var base = (tail & this.mask) * 8;
+      for (var i = 0; i < 8; i++) out[i] = this.data[base + i];
+      Atomics.store(this.head, 1, tail + 1);
+      return true;
+    }
+    drainLatestInto(out) {
+      // Bounded: at most capacity pops per quantum, even if the producer
+      // refills concurrently (verifier amber 2026-12-15). Latest-wins
+      // within that bound; remainder drains next quantum.
+      var n = 0;
+      while (n < this.capacity && this.popInto(out)) n++;
+      return n;
+    }
+  }
+
+  /* Circular-membrane modal bank, in place. Coefficients shared by the L, R
+     and pink-excited banks (same tune); state is per bank. a1 = 2R cos(theta),
+     a2 = R^2, c = 2(1-R) sin(theta) w, exactly as qleebo-dsp.js. */
+  var MODAL_RATIOS = [1, 1.5933, 2.1355, 2.2954, 2.6531, 2.9173];
+  var MODAL_WEIGHTS = [1, 0.72, 0.55, 0.5, 0.42, 0.36];
+  function modalSum(bank, coeff, x) {
+    var sum = 0;
+    for (var m = 0; m < 6; m++) {
+      var y = coeff.a1[m] * bank.y1[m] - coeff.a2[m] * bank.y2[m] + coeff.c[m] * x;
+      if (y !== y || y === Infinity || y === -Infinity) y = 0;
+      if (y < 1e-30 && y > -1e-30) y = 0;
+      bank.y2[m] = bank.y1[m]; bank.y1[m] = y; sum += y;
+    }
+    return sum;
+  }
+
+  /* Jiles-Atherton tape hysteresis, in place. Constants Ms=3.5e5,
+     a=2.2e4(1+0.5 bias), k=2.7e4/(1+2 bias), c=0.17, alpha=1.6e-3, RK4 in H
+     with 4 substeps, makeup 1.35, 18 Hz DC blocker: exactly qleebo-dsp.js.
+     Bias is a labelled linearity proxy, not literal AC bias. */
+  function jaDMdH(st, H, mm, delta) {
+    var x = (H + 1.6e-3 * mm * 3.5e5) / st.aPar;
+    // Langevin man = coth(x) - 1/x and its derivative 1/x^2 - 1/sinh(x)^2,
+    // with 1/sinh(x)^2 = coth(x)^2 - 1, so one tanh serves both (the library
+    // computes tanh and sinh separately; algebraically identical, series
+    // branches and thresholds unchanged, differential-tested).
+    var man, deriv;
+    if (x < 1e-4 && x > -1e-4) {
+      man = x / 3 - x * x * x / 45;
+      deriv = 1 / 3 - x * x / 15;
+    } else {
+      var t = Math.tanh(x);
+      man = 1 / t - 1 / x;
+      deriv = (x < 1e-3 && x > -1e-3) ? 1 / 3 - x * x / 15 : 1 / (x * x) - 1 / (t * t) + 1;
+    }
+    var diff = man - mm;
+    var deltaM = (delta * diff > 0) ? 1 : 0;
+    var denom = (1 - 0.17) * delta * (st.kPar / 3.5e5) - 1.6e-3 * diff;
+    var irr = (denom < 1e-12 && denom > -1e-12) ? 0 : (1 - 0.17) * deltaM * diff / denom;
+    var rev = 0.17 * deriv * (3.5e5 / st.aPar);
+    return (irr + rev) / (1 - rev * 1.6e-3);
+  }
+  function jaStep(st, input, drive) {
+    var H = input * (drive * 60000) + st.hOff;
+    var dH = (H - st.hPrev) / 4, delta = dH >= 0 ? 1 : -1;
+    for (var s = 0; s < 4; s++) {
+      var Hs = st.hPrev + dH * s;
+      var k1 = jaDMdH(st, Hs, st.m, delta);
+      var k2 = jaDMdH(st, Hs + dH / 2, st.m + k1 * dH / 2 / 3.5e5, delta);
+      var k3 = jaDMdH(st, Hs + dH / 2, st.m + k2 * dH / 2 / 3.5e5, delta);
+      var k4 = jaDMdH(st, Hs + dH, st.m + k3 * dH / 3.5e5, delta);
+      st.m += (k1 + 2 * k2 + 2 * k3 + k4) / 6 * dH / 3.5e5;
+      if (st.m > 1.2) st.m = 1.2; else if (st.m < -1.2) st.m = -1.2;
+      if (st.m !== st.m) st.m = 0;
+    }
+    st.hPrev = H;
+    var y = st.m * 1.35;
+    var hp = y - st.dcX + st.dcR * st.dcY;
+    st.dcX = y; st.dcY = hp;
+    if (hp !== hp || hp === Infinity || hp === -Infinity) {
+      st.m = 0; st.hPrev = 0; st.dcX = 0; st.dcY = 0;
+      return 0;
+    }
+    if (hp < 1e-30 && hp > -1e-30) { st.dcY = 0; return 0; }
+    return hp;
+  }
+
+  class QleeboEnhancer extends Base {
+    constructor(options) {
+      super();
+      var po = (options && options.processorOptions) || {};
+      this.sr = (typeof sampleRate !== "undefined") ? sampleRate : 48000;
+      this.pink = po.pink || null; this.pinkPos = 0;
+      this.coeff = { a1: new Float64Array(6), a2: new Float64Array(6), c: new Float64Array(6) };
+      this.bankL = { y1: new Float64Array(6), y2: new Float64Array(6) };
+      this.bankR = { y1: new Float64Array(6), y2: new Float64Array(6) };
+      this.bankP = { y1: new Float64Array(6), y2: new Float64Array(6) };
+      var dcR = Math.exp(-2 * Math.PI * 18 / this.sr);
+      this.jaL = { m: 0, hPrev: 0, dcX: 0, dcY: 0, aPar: 2.2e4, kPar: 2.7e4, hOff: 0, dcR: dcR };
+      this.jaR = { m: 0, hPrev: 0, dcX: 0, dcY: 0, aPar: 2.2e4, kPar: 2.7e4, hOff: 0, dcR: dcR };
+      this.frame = new Float32Array(8);
+      this.ring = po.sab ? SpscRing.attach(po.sab, po.ringCapacity || 64) : null;
+      this.memF = 110; this.memT60 = 0.6; this.memStrike = 0.7; this.jaBias = 0; this.jaAsym = 0;
+      // Smoothed amounts [memAmt, pinkAmt, jaAmt, jaBlend]; blend crossfades
+      // dry<->JA on engage/disengage so zero-drive bypass is click-free and,
+      // once settled at 0, bit-transparent. Ramp: 64 samples, gains linearly
+      // interpolated inside each 8-sample sub-block.
+      this.cur = new Float64Array(4); this.from = new Float64Array(4); this.target = new Float64Array(4);
+      this.rampPos = 64;
+      this.rebuildCoeffs();
+      if (po.params) this.applyObject(po.params, true);
+      var self = this;
+      this.port.onmessage = function (e) { self.applyObject(e.data, false); };
+    }
+    rebuildCoeffs() {
+      var sr = this.sr;
+      for (var i = 0; i < 6; i++) {
+        var ratio = MODAL_RATIOS[i], f = this.memF * ratio;
+        var tk = this.memT60 * Math.pow(1 / ratio, 0.7);
+        var R = Math.exp(-Math.log(1000) / (tk * sr));
+        var theta = 2 * Math.PI * f / sr;
+        var wgt = MODAL_WEIGHTS[i] * (i === 0 ? 1 : this.memStrike);
+        this.coeff.a1[i] = 2 * R * Math.cos(theta);
+        this.coeff.a2[i] = R * R;
+        this.coeff.c[i] = 2 * (1 - R) * Math.sin(theta) * wgt;
+      }
+      var aPar = 2.2e4 * (1 + 0.5 * this.jaBias), kPar = 2.7e4 / (1 + 2 * this.jaBias);
+      var hOff = this.jaAsym * 15000;
+      this.jaL.aPar = aPar; this.jaL.kPar = kPar; this.jaL.hOff = hOff;
+      this.jaR.aPar = aPar; this.jaR.kPar = kPar; this.jaR.hOff = hOff;
+    }
+    applyObject(obj, settle) {
+      if (!obj) return;
+      this.frame[0] = finiteOr(obj.memF, this.memF);
+      this.frame[1] = finiteOr(obj.memAmt, this.target[0]);
+      this.frame[2] = finiteOr(obj.memT60, this.memT60);
+      this.frame[3] = finiteOr(obj.memStrike, this.memStrike);
+      this.frame[4] = finiteOr(obj.pinkAmt, this.target[1]);
+      this.frame[5] = finiteOr(obj.jaAmt, this.target[2]);
+      this.frame[6] = finiteOr(obj.jaBias, this.jaBias);
+      this.frame[7] = finiteOr(obj.jaAsym, this.jaAsym);
+      this.applyFrame(this.frame, settle);
+    }
+    applyFrame(frame, settle) {
+      var memF = clamp(finiteOr(frame[0], this.memF), 20, 8000);
+      var memAmt = clamp(finiteOr(frame[1], this.target[0]), 0, 1);
+      var memT60 = clamp(finiteOr(frame[2], this.memT60), 0.02, 4);
+      var memStrike = clamp(finiteOr(frame[3], this.memStrike), 0, 1);
+      var pinkAmt = clamp(finiteOr(frame[4], this.target[1]), 0, 1);
+      var jaAmt = clamp(finiteOr(frame[5], this.target[2]), 0, 2);
+      var jaBias = clamp(finiteOr(frame[6], this.jaBias), 0, 2);
+      var jaAsym = clamp(finiteOr(frame[7], this.jaAsym), -1, 1);
+      var structural = memF !== this.memF || memT60 !== this.memT60 ||
+        memStrike !== this.memStrike || jaBias !== this.jaBias || jaAsym !== this.jaAsym;
+      this.memF = memF; this.memT60 = memT60; this.memStrike = memStrike;
+      this.jaBias = jaBias; this.jaAsym = jaAsym;
+      if (structural) this.rebuildCoeffs();
+      var blend = jaAmt > 0 ? 1 : 0;
+      if (settle) {
+        this.cur[0] = memAmt; this.cur[1] = pinkAmt; this.cur[2] = jaAmt; this.cur[3] = blend;
+        this.from[0] = memAmt; this.from[1] = pinkAmt; this.from[2] = jaAmt; this.from[3] = blend;
+        this.target[0] = memAmt; this.target[1] = pinkAmt; this.target[2] = jaAmt; this.target[3] = blend;
+        this.rampPos = 64;
+      } else if (memAmt !== this.target[0] || pinkAmt !== this.target[1] ||
+                 jaAmt !== this.target[2] || blend !== this.target[3]) {
+        this.from[0] = this.cur[0]; this.from[1] = this.cur[1];
+        this.from[2] = this.cur[2]; this.from[3] = this.cur[3];
+        this.target[0] = memAmt; this.target[1] = pinkAmt;
+        this.target[2] = jaAmt; this.target[3] = blend;
+        this.rampPos = 0;
+      }
     }
     process(inputs, outputs) {
-      const out = outputs[0], L = out[0], R = out[1] || out[0], sr = sampleRate;
-      for (let i = 0; i < L.length; i++) {
-        const t = currentTime + i / sr; let sum = 0;
-        for (const v of this.voices) {
-          if (t < v.start) continue;
-          if (t >= v.off) v.stage = "release";
-          if (v.stage === "attack") { v.env += 1 / (0.005 * sr); if (v.env >= 1) { v.env = 1; v.stage = "decay"; } }
-          else if (v.stage === "decay") { v.env -= 0.4 / (0.15 * sr); if (v.env <= 0.6) { v.env = 0.6; v.stage = "sustain"; } }
-          else if (v.stage === "release") { v.env -= 1 / (0.12 * sr); if (v.env < 0) v.env = 0; }
-          const dt = v.freq / sr;
-          sum += (2 * v.phase - 1 - polyblep(v.phase, dt)) * v.env * v.vel;
-          v.phase += dt; if (v.phase >= 1) v.phase -= 1;
-        }
-        L[i] = sum * 0.5; R[i] = sum * 0.5;
+      var out = outputs[0], oL = out[0], oR = out.length > 1 ? out[1] : out[0];
+      if (this.ring !== null && this.ring.drainLatestInto(this.frame) > 0)
+        this.applyFrame(this.frame, false);
+      var inp = inputs[0];
+      if (!inp || inp.length === 0) {
+        for (var z = 0; z < oL.length; z++) { oL[z] = 0; if (oR !== oL) oR[z] = 0; }
+        return true;
       }
-      this.voices = this.voices.filter(v => !(v.stage === "release" && v.env <= 0));
+      var inL = inp[0], inR = inp.length > 1 ? inp[1] : inp[0];
+      var n = oL.length, pos = 0;
+      // Settled-zero identity: exact copy out, while modal/pink state keeps
+      // tracking the input so a later amount raise is continuous.
+      var identity = this.cur[0] === 0 && this.cur[1] === 0 && this.cur[3] === 0 &&
+        this.target[0] === 0 && this.target[1] === 0 && this.target[3] === 0;
+      while (pos < n) {
+        var chunk = n - pos; if (chunk > 8) chunk = 8;
+        var gMem0 = this.cur[0], gPink0 = this.cur[1], gJa0 = this.cur[2], gBlend0 = this.cur[3];
+        if (this.rampPos < 64) {
+          var np = this.rampPos + chunk; if (np > 64) np = 64;
+          var frac = np / 64;
+          this.cur[0] = np >= 64 ? this.target[0] : this.from[0] + (this.target[0] - this.from[0]) * frac;
+          this.cur[1] = np >= 64 ? this.target[1] : this.from[1] + (this.target[1] - this.from[1]) * frac;
+          this.cur[2] = np >= 64 ? this.target[2] : this.from[2] + (this.target[2] - this.from[2]) * frac;
+          this.cur[3] = np >= 64 ? this.target[3] : this.from[3] + (this.target[3] - this.from[3]) * frac;
+          this.rampPos = np;
+        }
+        var gMem1 = this.cur[0], gPink1 = this.cur[1], gJa1 = this.cur[2], gBlend1 = this.cur[3];
+        for (var j = 0; j < chunk; j++) {
+          var i = pos + j, f = (j + 1) / chunk;
+          var memG = gMem0 + (gMem1 - gMem0) * f;
+          var pinkG = gPink0 + (gPink1 - gPink0) * f;
+          var jaG = gJa0 + (gJa1 - gJa0) * f;
+          var blendG = gBlend0 + (gBlend1 - gBlend0) * f;
+          var xL = sanitizeFlush(inL[i]), xR = sanitizeFlush(inR[i]);
+          var pinkX = 0;
+          if (this.pink !== null) {
+            pinkX = sanitizeFlush(this.pink[this.pinkPos]);
+            this.pinkPos++; if (this.pinkPos >= this.pink.length) this.pinkPos = 0;
+          }
+          var sumL = modalSum(this.bankL, this.coeff, xL);
+          var sumR = modalSum(this.bankR, this.coeff, xR);
+          var sumP = modalSum(this.bankP, this.coeff, pinkX);
+          if (identity) { oL[i] = xL; if (oR !== oL) oR[i] = xR; continue; }
+          var pinkWet = pinkG * sumP;
+          var mL = xL + memG * sumL + pinkWet * 0.5;
+          var mR = xR + memG * sumR + pinkWet * 0.5;
+          if (mL !== mL || mL === Infinity || mL === -Infinity) mL = 0;
+          if (mR !== mR || mR === Infinity || mR === -Infinity) mR = 0;
+          var yL = mL, yR = mR;
+          if (blendG > 0) {
+            var jL = jaStep(this.jaL, mL, jaG);
+            var jR = jaStep(this.jaR, mR, jaG);
+            if (blendG >= 1) { yL = jL; yR = jR; }
+            else { yL = mL + (jL - mL) * blendG; yR = mR + (jR - mR) * blendG; }
+          }
+          oL[i] = sanitizeFlush(yL);
+          if (oR !== oL) oR[i] = sanitizeFlush(yR);
+        }
+        pos += chunk;
+      }
       return true;
     }
   }
-  registerProcessor("qleebo-polyblep-saw", PolyBlepSaw);
+
+  /* PolyBLEP saw lead: preallocated pool of VOICE_CAP voices in typed
+     arrays. Note-on takes an idle voice, else steals the quietest
+     (env*vel, tie: oldest). Stages: 0 idle, 1 attack, 2 decay, 3 sustain,
+     4 release. Envelope times as before: 5 ms attack, decay to 0.6 over
+     150 ms, 120 ms release. Declared latency 0 samples; a phase-0 saw is
+     analytically 0 at its first sample, which is waveform, not delay. */
+  class PolyBlepSaw extends Base {
+    constructor(options) {
+      super();
+      this.sr = (typeof sampleRate !== "undefined") ? sampleRate : 48000;
+      this.vFreq = new Float64Array(VOICE_CAP); this.vVel = new Float64Array(VOICE_CAP);
+      this.vPhase = new Float64Array(VOICE_CAP); this.vEnv = new Float64Array(VOICE_CAP);
+      this.vStart = new Float64Array(VOICE_CAP); this.vOff = new Float64Array(VOICE_CAP);
+      this.vBorn = new Float64Array(VOICE_CAP); this.vStage = new Uint8Array(VOICE_CAP);
+      this.seq = 0;
+      var self = this;
+      this.port.onmessage = function (e) { self.handle(e.data); };
+    }
+    handle(m) {
+      if (!m) return;
+      var v;
+      if (m.type === "on") {
+        var freq = finiteOr(m.freq, 0);
+        if (freq <= 0) return;
+        var maxF = this.sr * 0.49;
+        if (freq > maxF) freq = maxF;
+        var vel = clamp(finiteOr(m.vel, 0.8), 0, 1);
+        var start = finiteOr(m.start, 0), dur = finiteOr(m.dur, 0);
+        var idx = -1;
+        for (v = 0; v < VOICE_CAP; v++) if (this.vStage[v] === 0) { idx = v; break; }
+        if (idx < 0) {
+          var bestScore = Infinity, bestBorn = Infinity;
+          for (v = 0; v < VOICE_CAP; v++) {
+            var score = this.vEnv[v] * this.vVel[v];
+            if (score < bestScore || (score === bestScore && this.vBorn[v] < bestBorn)) {
+              bestScore = score; bestBorn = this.vBorn[v]; idx = v;
+            }
+          }
+        }
+        this.vFreq[idx] = freq; this.vVel[idx] = vel; this.vPhase[idx] = 0; this.vEnv[idx] = 0;
+        this.vStart[idx] = start; this.vOff[idx] = dur > 0 ? start + dur : Infinity;
+        this.vStage[idx] = 1;
+        this.seq++; this.vBorn[idx] = this.seq;
+      } else if (m.type === "off") {
+        var t = finiteOr(m.time, 0), f = finiteOr(m.freq, -1);
+        for (v = 0; v < VOICE_CAP; v++)
+          if (this.vStage[v] !== 0 && Math.abs(this.vFreq[v] - f) < 0.01 && this.vOff[v] === Infinity)
+            this.vOff[v] = t;
+      } else if (m.type === "allOff") {
+        var t2 = finiteOr(m.time, 0);
+        for (v = 0; v < VOICE_CAP; v++)
+          if (this.vStage[v] !== 0 && this.vOff[v] === Infinity) this.vOff[v] = t2;
+      }
+    }
+    process(inputs, outputs) {
+      var out = outputs[0], oL = out[0], oR = out.length > 1 ? out[1] : out[0];
+      var sr = this.sr, t0 = (typeof currentTime !== "undefined") ? currentTime : 0;
+      for (var i = 0; i < oL.length; i++) {
+        var t = t0 + i / sr, sum = 0;
+        for (var v = 0; v < VOICE_CAP; v++) {
+          var stage = this.vStage[v];
+          if (stage === 0 || t < this.vStart[v]) continue;
+          if (t >= this.vOff[v]) stage = 4;
+          var env = this.vEnv[v];
+          if (stage === 1) { env += 1 / (0.005 * sr); if (env >= 1) { env = 1; stage = 2; } }
+          else if (stage === 2) { env -= 0.4 / (0.15 * sr); if (env <= 0.6) { env = 0.6; stage = 3; } }
+          else if (stage === 4) { env -= 1 / (0.12 * sr); if (env <= 0) { env = 0; stage = 0; } }
+          this.vEnv[v] = env; this.vStage[v] = stage;
+          if (stage === 0) continue;
+          var dt = this.vFreq[v] / sr, ph = this.vPhase[v], blep = 0;
+          if (ph < dt) { var u = ph / dt; blep = u + u - u * u - 1; }
+          else if (ph > 1 - dt) { var u2 = (ph - 1) / dt; blep = u2 * u2 + u2 + u2 + 1; }
+          sum += (2 * ph - 1 - blep) * env * this.vVel[v];
+          ph += dt; if (ph >= 1) ph -= 1;
+          this.vPhase[v] = ph;
+        }
+        var y = sanitizeFlush(sum * 0.5);
+        oL[i] = y; if (oR !== oL) oR[i] = y;
+      }
+      return true;
+    }
+  }
+
+  if (typeof registerProcessor === "function") {
+    registerProcessor("qleebo-polyblep-saw", PolyBlepSaw);
+    registerProcessor("qleebo-enhancer", QleeboEnhancer);
+  }
+  return {
+    SpscRing: SpscRing, PolyBlepSaw: PolyBlepSaw, QleeboEnhancer: QleeboEnhancer,
+    VOICE_CAP: VOICE_CAP, PARAM_FIELDS: PARAM_FIELDS, LATENCY_SAMPLES: LATENCY_SAMPLES
+  };
 }
+const WORKLET_SRC = "(" + qleeboWorkletMain.toString() + ")()";
+// Main thread only: instantiate the API for the SPSC producer + constants.
+// In worklet scope registerProcessor exists and this stays null.
+const QWK = (typeof registerProcessor === "function") ? null : qleeboWorkletMain();
+/*WORKLET-SRC-END*/
+
+/* ---------- control transport + latency labelling ----------
+   SAB requires cross-origin isolation (COOP/COEP headers); GitHub Pages
+   cannot set them, so there the enhancer control path is postMessage.
+   Both are control-rate, not sample-accurate; the pill says which is live. */
+let enhRing = null, enhRingDropped = 0;
+let enhTransportState = "not-started"; // not-started | spsc | postmessage | unavailable
+const sabAvailable = () => window.crossOriginIsolated === true && typeof SharedArrayBuffer !== "undefined";
+/*DAW-HONESTY-BEGIN*/
+// Pure label/formatting helpers (Node-oracle-tested in tests/worklet-sim).
+// Capability is not actuality: a transport is claimed live only in the
+// spsc/postmessage states, set from the enhancer load outcome.
+function transportLabelFor(state, sabCapable) {
+  if (state === "spsc")
+    return "SPSC ring over SharedArrayBuffer (cross-origin isolated), latest-wins coalescing — control-rate, not sample-accurate";
+  if (state === "postmessage")
+    return "postMessage fallback (no cross-origin isolation — GitHub Pages) — control-rate, not sample-accurate";
+  if (state === "unavailable")
+    return "none — enhancer unavailable, bypassed (no control transport live)";
+  // not-started and any unknown state fail closed: future tense only.
+  return "not started — will use " + (sabCapable
+    ? "SPSC ring over SharedArrayBuffer when the enhancer worklet loads"
+    : "postMessage fallback (no cross-origin isolation — GitHub Pages) when the enhancer worklet loads");
+}
+function latencyLabelFor(o) {
+  o = o || {};
+  var fin = function (v) { return typeof v === "number" && isFinite(v); };
+  var sr = fin(o.sampleRate) && o.sampleRate > 0 ? o.sampleRate : null;
+  var fmt = function (v) {
+    return (fin(v) && v >= 0 && sr)
+      ? (v * 1000).toFixed(2) + " ms (" + Math.round(v * sr) + " samples)" : "—";
+  };
+  var browser;
+  if (!o.started) browser = "base/output — (start audio)";
+  else if (sr && ((fin(o.baseLatency) && o.baseLatency >= 0) || (fin(o.outputLatency) && o.outputLatency >= 0)))
+    browser = "base " + fmt(o.baseLatency) + ", output " + fmt(o.outputLatency) + " (browser-reported)";
+  else browser = "base/output not reported by this browser (—)";
+  var quantum = sr
+    ? "quantum 128 frames = " + (128 / sr * 1000).toFixed(3) + " ms deadline, not latency"
+    : "quantum 128 frames = 2.667 ms @48 kHz deadline, not latency";
+  return "declared lead 0 + enhancer 0 samples (no lookahead/FFT; JA DC-blocker is phase, " +
+    "not sample delay; other Web Audio nodes are browser-defined, not declared here); browser " +
+    browser + "; " + quantum;
+}
+function fmtNum(v, digits) {
+  return (typeof v === "number" && isFinite(v)) ? v.toFixed(digits == null ? 3 : digits) : "—";
+}
+function formatAutoMove(m) {
+  m = m || {};
+  var line = String(m.stage == null ? "move" : m.stage) +
+    " | delta " + ((typeof m.delta === "number" && isFinite(m.delta) && m.delta > 0) ? "+" : "") +
+    fmtNum(m.delta) + " | " + String(m.reason == null ? "(no reason given)" : m.reason);
+  var e = m.evidence;
+  if (!e || typeof e !== "object") return line + " | evidence: not provided by engine for this move";
+  line += " | evidence value " + fmtNum(e.value) + " bound " + fmtNum(e.bound) +
+    " margin " + ((typeof e.margin === "number" && isFinite(e.margin)) ? fmtNum(e.margin) : "not measured") +
+    " firstFailure " + (e.firstFailure == null ? "none" : String(e.firstFailure));
+  if (e.seed != null) line += " seed " + String(e.seed);
+  return line;
+}
+function formatAutoReadout(r, sr, seconds) {
+  r = r || {};
+  var before = r.before || {}, after = r.after || {};
+  var moves = Array.isArray(r.moves) ? r.moves : [];
+  var withEv = 0;
+  for (var i = 0; i < moves.length; i++)
+    if (moves[i] && moves[i].evidence && typeof moves[i].evidence === "object") withEv++;
+  return "AUTO on " + fmtNum(seconds, 1) + " s synthetic demo stems at " + String(sr) + " Hz" +
+    " | LUFS post-mix/pre-master " + fmtNum(before.lufs, 2) + " -> output " + fmtNum(after.lufs, 2) +
+    " | TP " + fmtNum(after.truePeakDb, 2) + " dBTP" +
+    " | masking reduced " + fmtNum(r.maskingReductionDb, 2) + " dB (masker-energy metric)" +
+    " | objective " + fmtNum(r.objective, 3) + " vs baseline " + fmtNum(r.baselineObjective, 3) +
+    " | trim " + fmtNum(r.trimDb, 2) + " dB" +
+    " | evidence on " + withEv + "/" + moves.length + " moves";
+}
+/*DAW-HONESTY-END*/
+function transportLabel() { return transportLabelFor(enhTransportState, sabAvailable()); }
+function updateTransportPill() {
+  $("transportPill").innerHTML = "enhancer control transport: <b>" + transportLabel() + "</b>" +
+    (enhRingDropped ? " · dropped frames: <b>" + enhRingDropped + "</b>" : "");
+}
+function updateLatencyPill() {
+  $("latencyPill").innerHTML = "latency: <b>" + latencyLabelFor(ctx ? {
+    started: true, sampleRate: ctx.sampleRate,
+    baseLatency: ctx.baseLatency, outputLatency: ctx.outputLatency
+  } : { started: false }) + "</b>";
+}
+updateTransportPill();
+updateLatencyPill();
 
 /* ---------- audio graph ---------- */
 function buildMonoMaker(c, freq) {
@@ -613,32 +1072,6 @@ function buildWidth(c) {
   side.connect(merge,0,0);side.connect(sideInv);sideInv.connect(merge,0,1);
   return { input, output: merge, side };
 }
-function enhancerWorkletCode() {
-  return `
-  class QleeboEnhancer extends AudioWorkletProcessor {
-    constructor(){ super(); this.p={memF:110,memAmt:0,memT60:0.6,memStrike:0.7,pinkAmt:0,jaAmt:0,jaBias:0,jaAsym:0};
-      this.rebuild(); this.pink=QLEEBO_DSP.pinkNoise(sampleRate*2,1337,sampleRate); this.pinkPos=0;
-      this.port.onmessage=e=>{ Object.assign(this.p,e.data); this.rebuild(); }; }
-    rebuild(){ const p=this.p;
-      this.memL=QLEEBO_DSP.createModalBank({sr:sampleRate,f0:p.memF,t60:p.memT60,wet:p.memAmt,strike:p.memStrike});
-      this.memR=QLEEBO_DSP.createModalBank({sr:sampleRate,f0:p.memF,t60:p.memT60,wet:p.memAmt,strike:p.memStrike});
-      this.memPink=QLEEBO_DSP.createModalBank({sr:sampleRate,f0:p.memF,t60:p.memT60,wet:p.pinkAmt,strike:p.memStrike});
-      this.jaL=QLEEBO_DSP.createJilesAtherton({sr:sampleRate,drive:p.jaAmt,bias:p.jaBias,asymmetry:p.jaAsym});
-      this.jaR=QLEEBO_DSP.createJilesAtherton({sr:sampleRate,drive:p.jaAmt,bias:p.jaBias,asymmetry:p.jaAsym}); }
-    process(inputs,outputs){ const inp=inputs[0], out=outputs[0];
-      if(!inp.length) return true;
-      const L=inp[0], R=inp[1]||inp[0], oL=out[0], oR=out[1]||out[0], p=this.p;
-      if(p.memAmt===0&&p.pinkAmt===0&&p.jaAmt===0){ oL.set(L); oR.set(R); return true; }
-      const pinkIn=new Float64Array(L.length);
-      for(let i=0;i<L.length;i++){ pinkIn[i]=this.pink[this.pinkPos]; this.pinkPos=(this.pinkPos+1)%this.pink.length; }
-      const pinkWet=this.memPink.processWet(pinkIn);
-      const mL=this.memL.process(L), mR=this.memR.process(R);
-      for(let i=0;i<L.length;i++){ mL[i]+=pinkWet[i]*0.5; mR[i]+=pinkWet[i]*0.5; }
-      const jL=p.jaAmt>0?this.jaL.process(mL):mL, jR=p.jaAmt>0?this.jaR.process(mR):mR;
-      oL.set(jL); oR.set(jR); return true; }
-  }
-  registerProcessor("qleebo-enhancer", QleeboEnhancer);`;
-}
 async function startAudio() {
   if (ctx) { await ctx.resume(); return; }
   ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
@@ -662,9 +1095,19 @@ async function startAudio() {
   nodes.master = c.createGain();
   nodes.postAnalyser = c.createAnalyser(); nodes.postAnalyser.fftSize = 2048;
   nodes.postSplit = c.createChannelSplitter(2);
-  nodes.anL = c.createAnalyser(); nodes.anL.fftSize = 8192;
-  nodes.anR = c.createAnalyser(); nodes.anR.fftSize = 8192;
+  nodes.anL = c.createAnalyser(); nodes.anL.fftSize = 2048;
+  nodes.anR = c.createAnalyser(); nodes.anR.fftSize = 2048;
   nodes.chainGain = c.createGain(); nodes.bypassGain = c.createGain(); nodes.bypassGain.gain.value = 0;
+  // Output bus post-A/B-switch: master meters/fault snapshot tap here, so
+  // bypass meters show what is heard, not the processed chain.
+  nodes.outBus = c.createGain(); nodes.outBus.channelCount = 2; nodes.outBus.channelCountMode = "explicit";
+  nodes.outSplit = c.createChannelSplitter(2);
+  nodes.outAnL = c.createAnalyser(); nodes.outAnL.fftSize = 2048;
+  nodes.outAnR = c.createAnalyser(); nodes.outAnR.fftSize = 2048;
+  nodes.outBus.connect(nodes.outSplit); nodes.outSplit.connect(nodes.outAnL, 0);
+  nodes.outSplit.connect(nodes.outAnR, 1); nodes.outBus.connect(c.destination);
+  nodes.outAnalyser = c.createAnalyser(); nodes.outAnalyser.fftSize = 2048;
+  nodes.outBus.connect(nodes.outAnalyser);
   nodes.width = buildWidth(c);
   nodes.rotIn = c.createGain(); nodes.rotOut = c.createGain();
   nodes.rotBypass = c.createGain(); nodes.rotWet = c.createGain(); nodes.rotWet.gain.value = 0;
@@ -684,8 +1127,8 @@ async function startAudio() {
   nodes.limiter.connect(nodes.clipPre); nodes.clipPre.connect(nodes.clip); nodes.clip.connect(nodes.pol);
   nodes.pol.connect(nodes.master); nodes.master.connect(nodes.postAnalyser);
   nodes.master.connect(nodes.postSplit); nodes.postSplit.connect(nodes.anL, 0); nodes.postSplit.connect(nodes.anR, 1);
-  nodes.master.connect(nodes.chainGain); nodes.chainGain.connect(c.destination);
-  nodes.mixBus.connect(nodes.bypassGain); nodes.bypassGain.connect(c.destination);
+  nodes.master.connect(nodes.chainGain); nodes.chainGain.connect(nodes.outBus);
+  nodes.mixBus.connect(nodes.bypassGain); nodes.bypassGain.connect(nodes.outBus);
   // channels
   CHANNELS.forEach(ch => {
     const input = c.createGain(), gain = c.createGain(), panner = c.createStereoPanner(), an = c.createAnalyser();
@@ -702,47 +1145,95 @@ async function startAudio() {
   $("startBtn").textContent = "Audio running";
   logEvent("audio", "started at " + c.sampleRate + " Hz");
   requestAnimationFrame(drawLoop);
-  // Lead engine: PolyBLEP worklet with timeout, honest labelled fallback.
+  updateLatencyPill();
+  // One self-contained worklet module registers both processors (PolyBLEP
+  // lead + enhancer). Node construction is tried separately so one failure
+  // does not mask the other; every fallback is labelled in the UI.
+  let workletLoaded = false, workletErr = null;
   try {
-    const blob = new Blob(["(" + workletMain.toString() + ")()"], { type: "application/javascript" });
+    const blob = new Blob([WORKLET_SRC], { type: "application/javascript" });
     await Promise.race([
       c.audioWorklet.addModule(URL.createObjectURL(blob)),
-      new Promise((_, reject) => setTimeout(() => reject(new Error("worklet load timed out after 2.5 s")), 2500))
+      new Promise((_, reject) => setTimeout(() => reject(new Error("worklet load timed out after 3 s")), 3000))
     ]);
-    leadWorklet = new AudioWorkletNode(c, "qleebo-polyblep-saw", { numberOfOutputs: 1, outputChannelCount: [2] });
-    leadWorklet.connect(chanNodes.lead.input);
-    leadEngine = "polyblep";
-    $("leadEngineNote").textContent = "Lead voice: PolyBLEP sawtooth running in an AudioWorklet " +
-      "(band-limited discontinuity correction, verified below). Tap keys or edit the sequencer.";
-    logEvent("audio", "PolyBLEP AudioWorklet lead loaded");
-  } catch (err) {
+    workletLoaded = true;
+  } catch (err) { workletErr = err; }
+  if (workletLoaded) {
+    try {
+      leadWorklet = new AudioWorkletNode(c, "qleebo-polyblep-saw", { numberOfOutputs: 1, outputChannelCount: [2] });
+      leadWorklet.connect(chanNodes.lead.input);
+      leadWorklet.onprocessorerror = function () {
+        leadEngine = "fallback"; leadWorklet = null;
+        $("leadEngineNote").textContent = "Lead voice: PolyBLEP processor errored after load, " +
+          "so the lead is now a native sawtooth oscillator — NOT PolyBLEP, labelled here.";
+        logEvent("audio", "lead processor error; native sawtooth fallback, labelled in UI");
+      };
+      leadEngine = "polyblep";
+      $("leadEngineNote").textContent = "Lead voice: PolyBLEP sawtooth running in an AudioWorklet " +
+        "(band-limited discontinuity correction, preallocated 32-voice pool with quietest-voice " +
+        "steal, declared latency 0 samples). Tap keys or edit the sequencer.";
+      logEvent("audio", "PolyBLEP AudioWorklet lead loaded (32-voice pool)");
+    } catch (err) {
+      leadEngine = "fallback";
+      $("leadEngineNote").textContent = "Lead voice: PolyBLEP node failed to construct (" + err.message +
+        "), so the lead is a native sawtooth oscillator — NOT PolyBLEP, labelled here.";
+      logEvent("audio", "lead node failed (" + err.message + "); native sawtooth fallback, labelled in UI");
+    }
+    try {
+      if (sabAvailable() && QWK) enhRing = QWK.SpscRing.create(64);
+      const pink = Float32Array.from(Q.pinkNoise(c.sampleRate * 2, 1337, c.sampleRate));
+      enhWorklet = new AudioWorkletNode(c, "qleebo-enhancer", {
+        numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2],
+        processorOptions: {
+          pink: pink, params: Object.assign({}, ENH),
+          sab: enhRing ? enhRing.buffer : null, ringCapacity: 64
+        }
+      });
+      nodes.enhIn.connect(enhWorklet); enhWorklet.connect(nodes.enhOut);
+      enhWorklet.onprocessorerror = function () {
+        // Revoke live claims and restore the bypass path (never silent chain).
+        enhWorklet = null; enhRing = null;
+        enhTransportState = "unavailable"; updateTransportPill();
+        nodes.enhBypass.gain.setTargetAtTime(1, c.currentTime, 0.01);
+        $("enhStatus").innerHTML = "enhancer: <b>unavailable — bypassed</b> (processor error after load)";
+        logEvent("audio", "enhancer processor error; bypass restored, transport claim revoked");
+      };
+      nodes.enhBypass.gain.value = 0;
+      enhTransportState = enhRing ? "spsc" : "postmessage";
+      sendEnhParams();
+      $("enhStatus").innerHTML = "enhancer: <b>worklet live (allocation-free in-place modal/JA, declared latency 0 samples)</b>";
+      logEvent("audio", "membrane+magnet enhancer worklet loaded; control transport: " + transportLabel());
+    } catch (err) {
+      enhWorklet = null; enhRing = null; enhTransportState = "unavailable";
+      $("enhStatus").innerHTML = "enhancer: <b>unavailable — bypassed</b> (" + err.message + ")";
+      logEvent("audio", "enhancer unavailable, bypassed honestly: " + err.message);
+    }
+  } else {
     leadEngine = "fallback";
-    $("leadEngineNote").textContent = "Lead voice: AudioWorklet unavailable in this browser, so the " +
-      "lead is a native sawtooth oscillator — NOT PolyBLEP. The PolyBLEP maths is still verified " +
-      "offline below; the native plugin always uses the real thing.";
-    logEvent("audio", "AudioWorklet failed (" + err.message + "); lead fell back to native sawtooth, labelled in UI");
+    $("leadEngineNote").textContent = "Lead voice: AudioWorklet unavailable in this browser (" +
+      workletErr.message + "), so the lead is a native sawtooth oscillator — NOT PolyBLEP. " +
+      "The PolyBLEP maths is still verified offline below; the native plugin always uses the real thing.";
+    enhTransportState = "unavailable";
+    $("enhStatus").innerHTML = "enhancer: <b>unavailable — bypassed</b> (worklet module failed: " +
+      workletErr.message + ")";
+    logEvent("audio", "AudioWorklet module failed (" + workletErr.message +
+      "); lead native-saw fallback + enhancer bypass, both labelled in UI");
   }
-  // Enhancer worklet: same qleebo-dsp.js source, fetched same-origin.
-  try {
-    const dspSrc = await (await fetch("qleebo-dsp.js")).text();
-    const blob = new Blob([dspSrc + "\n" + enhancerWorkletCode()], { type: "application/javascript" });
-    await Promise.race([
-      c.audioWorklet.addModule(URL.createObjectURL(blob)),
-      new Promise((_, reject) => setTimeout(() => reject(new Error("enhancer worklet timed out")), 3000))
-    ]);
-    enhWorklet = new AudioWorkletNode(c, "qleebo-enhancer", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
-    nodes.enhIn.connect(enhWorklet); enhWorklet.connect(nodes.enhOut);
-    nodes.enhBypass.gain.value = 0;
-    sendEnhParams();
-    $("enhStatus").innerHTML = "enhancer: <b>worklet live (qleebo-dsp.js)</b>";
-    logEvent("audio", "membrane+magnet enhancer worklet loaded");
-  } catch (err) {
-    enhWorklet = null;
-    $("enhStatus").innerHTML = "enhancer: <b>unavailable — bypassed</b> (" + err.message + ")";
-    logEvent("audio", "enhancer unavailable, bypassed honestly: " + err.message);
+  updateTransportPill();
+  updateLatencyPill();
+}
+const enhFrame = new Float32Array(8); // preallocated; ring push copies values
+function sendEnhParams() {
+  if (!enhWorklet) return;
+  if (enhRing) {
+    // Frame field order must match PARAM_FIELDS in the worklet source.
+    enhFrame[0] = ENH.memF; enhFrame[1] = ENH.memAmt; enhFrame[2] = ENH.memT60; enhFrame[3] = ENH.memStrike;
+    enhFrame[4] = ENH.pinkAmt; enhFrame[5] = ENH.jaAmt; enhFrame[6] = ENH.jaBias; enhFrame[7] = ENH.jaAsym;
+    if (!enhRing.push(enhFrame)) { enhRingDropped = enhRing.droppedCount(); updateTransportPill(); }
+  } else {
+    enhWorklet.port.postMessage(Object.assign({}, ENH));
   }
 }
-function sendEnhParams() { if (enhWorklet) enhWorklet.port.postMessage(Object.assign({}, ENH)); }
 $("startBtn").onclick = () => startAudio().catch(e => logEvent("error", "start failed: " + e.message));
 $("toneBtn").onclick = () => {
   if (!ctx) return;
@@ -815,13 +1306,15 @@ $("abBtn").onclick = () => {
     }
     nodes.bypassGain.gain.setTargetAtTime(db2lin(matchDb), t, 0.015);
     nodes.chainGain.gain.setTargetAtTime(0, t, 0.015);
+    peakHold = 0; // A/B switch: hold restarts for the newly heard path
     bypassed = true; $("o-ab").textContent = "bypass"; $("abBtn").textContent = "Hear processed";
     $("abNote").textContent = note; logEvent("ab", note);
   } else {
     nodes.chainGain.gain.setTargetAtTime(1, t, 0.015);
     nodes.bypassGain.gain.setTargetAtTime(0, t, 0.015);
+    peakHold = 0; // A/B switch: hold restarts for the newly heard path
     bypassed = false; $("o-ab").textContent = "processed";
-    $("abBtn").textContent = "Hear bypass (loudness-matched)";
+    $("abBtn").textContent = "Hear bypass (RMS-matched)";
     logEvent("ab", "back to processed chain");
   }
 };
@@ -850,7 +1343,7 @@ $("rotBtn").onclick = () => {
     $("rotRead").textContent = "Rotator off (bypass).";
     return;
   }
-  const bl = new Float32Array(nodes.anL.fftSize), br = new Float32Array(nodes.anR.fftSize);
+  const bl = bufOf(nodes.anL), br = bufOf(nodes.anR);
   nodes.anL.getFloatTimeDomainData(bl); nodes.anR.getFloatTimeDomainData(br);
   const g = Q.evaluateRotator(bl, br, ctx.sampleRate, 200);
   if (g.crestBeforeDb == null) { $("rotRead").textContent = "No signal to measure — play the loop first. Rotator stays off."; return; }
@@ -922,7 +1415,7 @@ $("p-morph").addEventListener("input", e => {
 let meterTick = 0;
 function updatePhasePinkMeters() {
   if (!ctx || (++meterTick % 20) !== 0) return;
-  const bl = new Float32Array(nodes.anL.fftSize), br = new Float32Array(nodes.anR.fftSize);
+  const bl = bufOf(nodes.anL), br = bufOf(nodes.anR);
   nodes.anL.getFloatTimeDomainData(bl); nodes.anR.getFloatTimeDomainData(br);
   const bands = Q.bandCorrelation(bl, br, ctx.sampleRate);
   $("bandCorr").innerHTML = bands.map(b => b.lo + "–" + b.hi + " Hz: corr " +
@@ -941,7 +1434,8 @@ function updatePhasePinkMeters() {
       comp.slopeDbOct.toFixed(2) + " dB/oct, corridor RMS " + comp.rmsDevDb.toFixed(1) + " dB, smiley " +
       comp.smileyDb.toFixed(1) + " dB" + (comp.smiley ? " (SMILEY)" : "") + "; masking threshold @1k " +
       thr[10].toFixed(0) + " dB (relative, Bark approx); tiers: " +
-      (tierState.tier4Allowed ? "Tier 0–3 pass, width/drive allowed" : "BLOCKED — " + tierState.failures.join("; "));
+      (tierState.tier4Allowed ? "Tier 0–3 pass, width/drive allowed" : "BLOCKED — " + tierState.failures.join("; ")) +
+      " (processed chain, pre-A/B-switch)";
   }
 }
 
@@ -1072,34 +1566,41 @@ function paintPlayhead(step) {
 }
 
 /* ---------- meters / draw ---------- */
+const _bufCache = new WeakMap(), _elCache = {}, _txtCache = {};
+function bufOf(a){ let b=_bufCache.get(a); if(!b||b.length!==a.fftSize){b=new Float32Array(a.fftSize);_bufCache.set(a,b);} return b; }
+function el(id){ return _elCache[id] || (_elCache[id] = $(id)); }
+function setTxt(id,v){ if(_txtCache[id]!==v){_txtCache[id]=v; el(id).textContent=v;} }
 function peakOf(analyser) {
-  const buf = new Float32Array(analyser.fftSize);
+  const buf = bufOf(analyser);
   analyser.getFloatTimeDomainData(buf);
-  let p = 0; for (let i = 0; i < buf.length; i++) p = Math.max(p, Math.abs(buf[i]));
+  let p = 0; for (let i = 0; i < buf.length; i++) { const a=Math.abs(buf[i]); if(a>p)p=a; }
   return p;
 }
-function drawLoop() {
+let _lastDraw = 0;
+function drawLoop(ts) {
   requestAnimationFrame(drawLoop);
-  if (!ctx) return;
+  if (!ctx || document.hidden) return;
+  if (ts && ts - _lastDraw < 50) return; /* 20 fps meters: was 60 fps + allocs/frame */
+  _lastDraw = ts || 0;
   CHANNELS.forEach(c => {
     const p = peakOf(chanNodes[c.id].analyser), db = lin2db(p);
-    $("meter-" + c.id).style.width = Math.max(0, Math.min(100, (db + 48) / 48 * 100)) + "%";
-    $("peak-" + c.id).textContent = "peak " + (p > 0 ? fmtDb(db) : "—");
+    el("meter-" + c.id).style.width = Math.max(0, Math.min(100, (db + 48) / 48 * 100)) + "%";
+    setTxt("peak-" + c.id, "peak " + (p > 0 ? fmtDb(db) : "—"));
   });
-  const pL = peakOf(nodes.anL), pR = peakOf(nodes.anR);
+  const pL = peakOf(nodes.outAnL), pR = peakOf(nodes.outAnR);
   peakHold = Math.max(peakHold, pL, pR);
-  $("mPeakL").textContent = pL > 0 ? fmtDb(lin2db(pL)) : "— dBFS";
-  $("mPeakR").textContent = pR > 0 ? fmtDb(lin2db(pR)) : "— dBFS";
-  $("mHold").textContent = peakHold > 0 ? fmtDb(lin2db(peakHold)) : "— dBFS";
-  const bl = new Float32Array(nodes.anL.fftSize), br = new Float32Array(nodes.anR.fftSize);
-  nodes.anL.getFloatTimeDomainData(bl); nodes.anR.getFloatTimeDomainData(br);
+  setTxt("mPeakL", pL > 0 ? fmtDb(lin2db(pL)) : "— dBFS");
+  setTxt("mPeakR", pR > 0 ? fmtDb(lin2db(pR)) : "— dBFS");
+  setTxt("mHold", peakHold > 0 ? fmtDb(lin2db(peakHold)) : "— dBFS");
+  const bl = bufOf(nodes.outAnL), br = bufOf(nodes.outAnR);
+  nodes.outAnL.getFloatTimeDomainData(bl); nodes.outAnR.getFloatTimeDomainData(br);
   let sl = 0, sr = 0, slr = 0;
   for (let i = 0; i < bl.length; i++) { sl += bl[i] * bl[i]; sr += br[i] * br[i]; slr += bl[i] * br[i]; }
-  $("mCorr").textContent = (sl > 1e-10 && sr > 1e-10)
-    ? (slr / Math.sqrt(sl * sr)).toFixed(2) : "— (silent)";
+  setTxt("mCorr", (sl > 1e-10 && sr > 1e-10)
+    ? (slr / Math.sqrt(sl * sr)).toFixed(2) : "— (silent)");
   updatePhasePinkMeters();
   const gr = nodes.glue.reduction;
-  $("grRead").textContent = (typeof gr === "number" ? gr.toFixed(1) : "—") + " dB";
+  setTxt("grRead", (typeof gr === "number" ? gr.toFixed(1) : "—") + " dB");
   if (playing) {
     let shown = null;
     while (stepQueue.length && stepQueue[0].time <= ctx.currentTime) shown = stepQueue.shift();
@@ -1114,8 +1615,9 @@ function drawLoop() {
 $("faultBtn").onclick = () => {
   if (!ctx) return;
   const out = $("faultOut"); out.innerHTML = "";
-  const bl = new Float32Array(nodes.anL.fftSize), br = new Float32Array(nodes.anR.fftSize);
-  nodes.anL.getFloatTimeDomainData(bl); nodes.anR.getFloatTimeDomainData(br);
+  // Fault snapshot taps the output bus (post-A/B-switch): what is heard.
+  const bl = new Float32Array(nodes.outAnL.fftSize), br = new Float32Array(nodes.outAnR.fftSize);
+  nodes.outAnL.getFloatTimeDomainData(bl); nodes.outAnR.getFloatTimeDomainData(br);
   let peak = 0, sl = 0, sr = 0, slr = 0, sm = 0, dc = 0;
   for (let i = 0; i < bl.length; i++) {
     peak = Math.max(peak, Math.abs(bl[i]), Math.abs(br[i]));
@@ -1133,9 +1635,9 @@ $("faultBtn").onclick = () => {
   const monoLoss = lin2db(rms) - lin2db(Math.sqrt(sm / n));
   const crest = lin2db(peak) - lin2db(rms);
   const dcDb = lin2db(Math.abs(dc / n));
-  const freq = new Float32Array(nodes.postAnalyser.frequencyBinCount);
-  nodes.postAnalyser.getFloatFrequencyData(freq);
-  const binHz = ctx.sampleRate / nodes.postAnalyser.fftSize;
+  const freq = new Float32Array(nodes.outAnalyser.frequencyBinCount);
+  nodes.outAnalyser.getFloatFrequencyData(freq);
+  const binHz = ctx.sampleRate / nodes.outAnalyser.fftSize;
   let harsh = 0, total = 0;
   for (let i = 1; i < freq.length; i++) {
     const e = Math.pow(10, freq[i] / 10), f = i * binHz;
@@ -1374,6 +1876,7 @@ logEvent("page", "QLEEBO DAW loaded");
     if(el&&out) el.addEventListener('input',function(){out.textContent=el.value+'%';});
   });
   btn.addEventListener('click',function(){
+   try{
     var Q=window.QLEEBO_DSP, sr=22050, N=sr;
     function tone(f,a){var x=new Float64Array(N);for(var i=0;i<N;i++)x[i]=a*Math.sin(2*Math.PI*f*i/sr)*(0.7+0.3*Math.sin(2*Math.PI*2*i/sr));return x;}
     function mix(a,b){var y=new Float64Array(N);for(var i=0;i<N;i++)y[i]=a[i]+b[i];return y;}
@@ -1387,13 +1890,13 @@ logEvent("page", "QLEEBO DAW loaded");
       seed:42,strength:document.getElementById('autoStrength').value/100,
       macros:{warmth:document.getElementById('mWarmth').value/100,air:document.getElementById('mAir').value/100,
               punch:document.getElementById('mPunch').value/100,space:document.getElementById('mSpace').value/100}});
-    document.getElementById('autoRead').textContent=
-      'LUFS (post-duck mix) '+r.before.lufs.toFixed(2)+' -> '+r.after.lufs.toFixed(2)+
-      ' | TP '+r.after.truePeakDb.toFixed(2)+' dBTP | masking reduced '+r.maskingReductionDb.toFixed(2)+
-      ' dB (masker-energy metric) | objective '+r.objective.toFixed(3)+' vs baseline '+r.baselineObjective.toFixed(3)+
-      ' | trim '+r.trimDb.toFixed(2)+' dB';
-    document.getElementById('autoMoves').textContent=r.moves.map(function(m){
-      return m.stage+': '+m.reason;}).join('\n');
+    document.getElementById('autoRead').textContent=formatAutoReadout(r,sr,N/sr);
+    document.getElementById('autoMoves').textContent=r.moves.map(formatAutoMove).join('\n');
+   }catch(err){
+    // Fail loud, clear stale results: a previous run must not pose as this one.
+    document.getElementById('autoRead').textContent='AUTO failed: '+(err&&err.message?err.message:String(err));
+    document.getElementById('autoMoves').textContent='';
+   }
   });
 })();
 </script>

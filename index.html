@@ -400,7 +400,7 @@ const PARAM_DEFS=[
  {k:"width",label:"Stereo width (above crossover)",min:0,max:150,step:1,def:100,unit:"%",hint:"Side gain. Limited by measured mono fold-down loss in the objective."},
  {k:"mud",label:"Mud cut · 320 Hz Q1.4",min:-6,max:3,step:.1,def:-1.8,unit:"dB",hint:"Low-mid cleanup where kick, bass and vocal body collide."},
  {k:"presence",label:"Presence · 3.8 kHz Q1.0",min:-3,max:6,step:.1,def:1.5,unit:"dB",hint:"Vocal / lead intelligibility region."},
- {k:"deharsh",label:"De-harsh · 4.8 kHz Q2 (live-monitor dynamic, export static)",min:0,max:6,step:.1,def:2,unit:"dB max",hint:"Live preview scales cut with measured 4.8 kHz energy; offline render/export applies static −depth/2. Preview ≠ export at this stage — stated, native core has the real detector."},
+ {k:"deharsh",label:"De-harsh · 4.8 kHz Q2 (dynamic, preview = export)",min:0,max:6,step:.1,def:2,unit:"dB max",hint:"Depth = maximum cut. Shared detector precomputes the gain curve from source + trim (pre-EQ/comp; presence/air/comp boosts unseen): stereo-linked band centred 4.8 kHz Q2 — loud 3.2–6.5 kHz content also triggers. No cut ≤ −36 dBFS equiv. sine peak, full depth ≥ −18, env 25 ms + gain smoothing 50 ms. Identical curve in preview and export."},
  {k:"air",label:"Air shelf · 10 kHz",min:-2,max:6,step:.1,def:2.2,unit:"dB",hint:"Top-end openness. Watch harshness and true peak."},
  {k:"dynEq",label:"24-band skeleton EQ amount",min:0,max:100,step:1,def:55,unit:"%",hint:"How far the solved pink-skeleton correction is applied."},
  {k:"compThr",label:"Glue threshold",min:-30,max:0,step:.5,def:-12,unit:"dB",hint:"Bus glue. Aim 1–3 dB gain reduction; the limiter should not do all the work."},
@@ -591,6 +591,179 @@ function solveCorrection(deviation){
   return g;
 }
 
+/* ============================== de-harsh detector (shared preview = export) ============================== */
+/* One precomputed gain curve, scheduled identically in live preview and in
+   offline render/export, so the de-harsh stage cannot differ between them.
+   The detector section between the markers is pure (no DOM/WebAudio) so the
+   Node oracle in tests/deharsh.test.mjs can extract and verify it. */
+/*DEHARSH-BEGIN*/
+const DEHARSH={freq:4800,Q:2,thresholdDb:-36,rangeDb:18,envTau:0.025,gainTau:0.05,block:128,maxDepth:6,
+  loopHorizonSec:120,loopMaxBlocks:60000,loopRescheduleSec:10};
+const deharshClamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+function deharshAmount(bandDb){
+  if(!Number.isFinite(bandDb))return 0;
+  return deharshClamp((bandDb-DEHARSH.thresholdDb)/DEHARSH.rangeDb,0,1);
+}
+function computeDeharshBandDb(L,R,sr){
+  const block=DEHARSH.block;
+  if(!L||!R||!Number.isFinite(sr)||sr<=0)return {bandDb:new Float32Array(0),block,sr};
+  const n=Math.min(L.length,R.length);
+  if(n<=0)return {bandDb:new Float32Array(0),block,sr};
+  const blocks=Math.ceil(n/block), bandDb=new Float32Array(blocks);
+  if(DEHARSH.freq>=sr/2){bandDb.fill(-120);return {bandDb,block,sr}} // band above Nyquist: no detection, no cut
+  // RBJ bandpass, constant 0 dB peak gain, 4800 Hz Q2. Two identical
+  // sections cascaded: one section is only -19.6 dB down at 1 kHz (a loud
+  // 1 kHz tone would read bandDb -25.6 and cut ~3.5 dB: leak); the cascade
+  // is -39.2 dB at 1 kHz and still exactly 0 dB at 4.8 kHz.
+  const w=2*Math.PI*DEHARSH.freq/sr, alpha=Math.sin(w)/(2*DEHARSH.Q), a0=1+alpha;
+  const b0=alpha/a0, b2=-alpha/a0, a1=-2*Math.cos(w)/a0, a2=(1-alpha)/a0;
+  const step=(x,s)=>{const y=b0*x+b2*s[1]-a1*s[2]-a2*s[3];s[1]=s[0];s[0]=x;s[3]=s[2];s[2]=y;return y};
+  const sL1=[0,0,0,0],sL2=[0,0,0,0],sR1=[0,0,0,0],sR2=[0,0,0,0];
+  const envCoef=1-Math.exp(-block/(sr*DEHARSH.envTau));
+  let env=0;
+  for(let b=0;b<blocks;b++){
+    const start=b*block, count=Math.min(block,n-start);
+    let sum=0;
+    for(let i=start;i<start+count;i++){
+      const xl=Number.isFinite(L[i])?L[i]:0, xr=Number.isFinite(R[i])?R[i]:0;
+      const yL=step(step(xl,sL1),sL2), yR=step(step(xr,sR1),sR2);
+      sum+=(yL*yL+yR*yR)/2; // stereo-linked power: antiphase harsh still detected
+    }
+    env+=envCoef*(sum/count-env);
+    if(!Number.isFinite(env)||env<1e-30)env=0; // flush subnormal/non-finite envelope
+    bandDb[b]=env>0?Math.max(-120,10*Math.log10(2*env)):-120; // equivalent sine-peak dBFS
+  }
+  return {bandDb,block,sr};
+}
+function deharshGainCurve(bandDbArr,depth,trimDb,sr,block){
+  if(!bandDbArr||bandDbArr.length===0||!Number.isFinite(sr)||sr<=0||
+     !Number.isFinite(block)||block<=0)return new Float32Array(0);
+  const d=Number.isFinite(depth)?deharshClamp(depth,0,DEHARSH.maxDepth):0;
+  const trim=Number.isFinite(trimDb)?deharshClamp(trimDb,-24,24):0;
+  const coef=1-Math.exp(-block/(sr*DEHARSH.gainTau));
+  const out=new Float32Array(bandDbArr.length);
+  let amount=0;
+  for(let i=0;i<bandDbArr.length;i++){
+    amount+=coef*(deharshAmount(bandDbArr[i]+trim)-amount);
+    out[i]=d===0?0:-d*amount;
+  }
+  return out;
+}
+function deharshCurveFor(L,R,sr,depth,trimDb){
+  const b=computeDeharshBandDb(L,R,sr);
+  return {gainDb:deharshGainCurve(b.bandDb,depth,trimDb,sr,b.block),
+          bandDb:b.bandDb,block:b.block,sr:b.sr};
+}
+/* Loop playback: repeat the gain curve from offsetBlock (wrapping) to at
+   least minBlocks, capped at maxBlocks points so a short loop still gets a
+   long pre-scheduled horizon without unbounded automation data. Pure. */
+function deharshRepeatCurve(curve,offsetBlock,minBlocks,maxBlocks){
+  if(!curve||curve.length===0)return new Float32Array(0);
+  const cap=Number.isFinite(maxBlocks)?Math.floor(maxBlocks):0;
+  const want=Number.isFinite(minBlocks)?Math.ceil(minBlocks):0;
+  const len=Math.min(want,cap);
+  if(len<=0)return new Float32Array(0);
+  const n=curve.length;
+  let off=Number.isFinite(offsetBlock)?Math.floor(offsetBlock)%n:0;
+  if(off<0)off+=n;
+  const out=new Float32Array(len);
+  for(let i=0;i<len;i++)out[i]=curve[(off+i)%n];
+  return out;
+}
+/* Normalise a playback offset into [0,dur): seek to exactly dur starts
+   the buffer at 0 (AudioBufferSourceNode offset wraps), so the playhead
+   model must start at 0 too, not dur. Non-finite offset or dur<=0 /
+   non-finite dur => 0. Pure. */
+function deharshNormOffset(offset,dur){
+  if(!Number.isFinite(offset)||!Number.isFinite(dur)||dur<=0)return 0;
+  const r=offset%dur;
+  if(r<0)return r+dur;
+  return r===0?0:r; // fold -0 (offset = -dur) to +0
+}
+/*DEHARSH-END*/
+/* Single-entry band cache: the optimiser re-renders excerpts (new arrays,
+   cache miss, recompute) while live/export reuse the source arrays. */
+let deharshBandCache=null;
+function deharshBandFor(L,R,sr){
+  const c=deharshBandCache;
+  if(c&&c.L===L&&c.R===R&&c.sr===sr&&c.len===L.length)return c.result;
+  const result=computeDeharshBandDb(L,R,sr);
+  deharshBandCache={L,R,sr,len:L.length,result};
+  return result;
+}
+function deharshGainFor(L,R,sr,depth,trimDb){
+  const b=deharshBandFor(L,R,sr);
+  return {gainDb:deharshGainCurve(b.bandDb,depth,trimDb,sr,b.block),block:b.block};
+}
+/* Schedule the gain curve from offsetSec. Non-loop: single slice to the
+   end of the track. Loop: the curve repeated from the offset to cover
+   >=120 s (DEHARSH.loopHorizonSec), capped at DEHARSH.loopMaxBlocks
+   points (60000; at 48 kHz the horizon is 45000 blocks, so the cap only
+   shortens it above ~64 kHz), so loop wraps, short loops and a hidden
+   tab (requestAnimationFrame paused) keep the correct gain for that
+   120 s horizon; beyond it the gain holds the last curve value until
+   the next tick reschedules. In loop mode each value lasts
+   loopPeriodSec/curve.length, so repeats align with the exact audio
+   loop period instead of drifting when the track length is not a whole
+   number of blocks. Returns scheduled seconds, or false when there is
+   nothing to schedule. setValueCurveAtTime throws for fewer than 2
+   values, so 0 values is a no-op and 1 value uses setValueAtTime. */
+function scheduleDeharshCurve(param,curve,block,sr,startCtxTime,offsetSec,loop,loopPeriodSec){
+  if(!param||!curve||curve.length===0||!(sr>0)||!(block>0))return false;
+  const valueSec=(loop&&loopPeriodSec>0)?loopPeriodSec/curve.length:block/sr;
+  let values;
+  if(loop){
+    const minBlocks=Math.ceil(DEHARSH.loopHorizonSec/valueSec);
+    const offsetBlock=Math.floor((offsetSec||0)*sr/block);
+    values=deharshRepeatCurve(curve,offsetBlock,minBlocks,DEHARSH.loopMaxBlocks);
+  }else{
+    const startBlock=Math.min(curve.length-1,
+      Math.max(0,Math.floor((offsetSec||0)*sr/block)));
+    values=curve.subarray(startBlock);
+  }
+  if(values.length===0)return false;
+  if(values.length===1){
+    param.setValueAtTime(values[0],startCtxTime);
+    return valueSec;
+  }
+  param.setValueCurveAtTime(values,startCtxTime,values.length*valueSec);
+  return values.length*valueSec;
+}
+/* Live (preview) reschedule. Firefox bug 1752775: cancelScheduledValues
+   during an active setValueCurveAtTime curve can throw; cancelling from
+   time 0 removes the in-progress curve per spec, and any remaining throw
+   is caught here (console only) so playback/tick never abort or
+   throw-loop — until the next successful reschedule (retried after 5 s
+   via live.deharshRetryAt) the gain may hold the last curve (if the
+   cancel itself threw) or fall back to the intrinsic 0 dB, i.e. no cut
+   (if the cancel succeeded but scheduling then threw). This path is
+   not tested in Firefox. Reschedule state is updated in finally, even
+   when scheduling throws. Export does not use this wrapper: renderOffline
+   lets scheduling errors propagate rather than silently exporting
+   without de-harsh. */
+function rescheduleDeharshLive(startCtxTime,offsetSec){
+  let scheduledSec=0, failed=false;
+  try{
+    const dh=deharshGainFor(source.L,source.R,source.sr,params.deharsh,params.trim);
+    const param=live.chain.deharsh.gain;
+    param.cancelScheduledValues(0);
+    const scheduled=scheduleDeharshCurve(param,dh.gainDb,dh.block,source.sr,
+      startCtxTime,offsetSec,loopOn,source.dur);
+    scheduledSec=scheduled===false?0:scheduled;
+  }catch(err){
+    failed=true;
+    console.warn("de-harsh reschedule failed; gain may hold the last curve or fall back to intrinsic 0 dB (no cut) until the next successful reschedule",err);
+  }finally{
+    live.deharshDepth=params.deharsh; live.deharshTrim=params.trim;
+    live.deharshLoop=loopOn;
+    live.deharshScheduledAt=startCtxTime;
+    // Empty curve schedules nothing: pace the horizon so tick cannot spin.
+    live.deharshHorizonEnd=startCtxTime+
+      (scheduledSec>0?scheduledSec:DEHARSH.loopHorizonSec);
+    live.deharshRetryAt=failed?startCtxTime+5:0;
+  }
+}
+
 /* ============================== audio graph ============================== */
 let AC=null, live=null, playing=false, playOffset=0, playStartAt=0, monitorMode="proc", loopOn=false;
 function ensureCtx(){ if(!AC) AC=new (window.AudioContext||window.webkitAudioContext)({sampleRate:48000}); if(AC.state==="suspended")AC.resume(); return AC; }
@@ -626,7 +799,10 @@ function buildChain(ctx,p,offline){
   const mk=(type,f,q,g)=>{const b=ctx.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=q;b.gain.value=g;return b};
   const mud=mk("peaking",320,1.4,p.mud);
   const pres=mk("peaking",3800,1.0,p.presence);
-  const deharsh=mk("peaking",4800,2.0,-p.deharsh*0.5);
+  // Initial gain 0: the shared precomputed curve (scheduled by both
+  // startPlayback and renderOffline) drives this stage. No automation
+  // scheduled = no cut, fail-safe.
+  const deharsh=mk("peaking",DEHARSH.freq,DEHARSH.Q,0);
   const air=mk("highshelf",10000,0.707,p.air);
   merge.connect(mud); mud.connect(pres); pres.connect(deharsh); deharsh.connect(air);
   // 24-band skeleton EQ
@@ -687,7 +863,9 @@ function startPlayback(offset){
     procGain.connect(analyser); bypassGain.connect(analyser); residGain.connect(analyser);
     analyser.connect(master); master.connect(ctx.destination);
     analyser.connect(splitA); splitA.connect(anL,0); splitA.connect(anR,1);
-    live={chain,procGain,bypassGain,residGain,invert,analyser,anL,anR,master,src:null};
+    live={chain,procGain,bypassGain,residGain,invert,analyser,anL,anR,master,src:null,
+          deharshDepth:null,deharshTrim:null,deharshLoop:null,
+          deharshScheduledAt:0,deharshHorizonEnd:0,deharshRetryAt:0};
     setMonitor(monitorMode,true);
   }
   const src=ctx.createBufferSource();
@@ -697,9 +875,14 @@ function startPlayback(offset){
   src.connect(live.bypassGain);
   src.connect(live.invert);
   src.onended=()=>{ if(playing&&!loopOn){playing=false;playOffset=0;$("playBtn").textContent="▶";drawWave()} };
-  src.start(0,offset%source.dur);
-  live.src=src; playStartAt=ctx.currentTime; playOffset=offset;
+  // Start the source first, then schedule the identical de-harsh curve
+  // export uses, aligned to the same t0: a scheduling failure (caught in
+  // rescheduleDeharshLive, console only) must never abort playback.
+  const t0=ctx.currentTime, startOff=deharshNormOffset(offset,source.dur);
+  src.start(t0,startOff);
+  live.src=src; playStartAt=t0; playOffset=startOff;
   playing=true; $("playBtn").textContent="❚❚";
+  rescheduleDeharshLive(t0,startOff);
   applyLive();
 }
 function currentTime(){
@@ -727,6 +910,13 @@ async function renderOffline(p,L,R,sr){
   const src=ctx.createBufferSource();
   src.buffer=bufferFrom(ctx,L,R,sr);
   src.connect(chain.input); chain.output.connect(ctx.destination);
+  // Same precomputed de-harsh curve as live preview, from time 0. Curve
+  // block timing uses the source sample rate: the buffer plays at its
+  // native rate, so curve duration len/sr matches the audio duration.
+  // No try/catch here: a scheduling error must fail the render, not
+  // silently export without de-harsh.
+  const dh=deharshGainFor(L,R,sr,p.deharsh,p.trim);
+  scheduleDeharshCurve(chain.deharsh.gain,dh.gainDb,dh.block,sr,0,0,false);
   src.start(0);
   const buf=await ctx.startRendering();
   const oL=new Float32Array(buf.getChannelData(0)), oR=new Float32Array(buf.getChannelData(1));
@@ -861,12 +1051,21 @@ function renderCompare(){
 }
 
 /* ============================== canvases ============================== */
+const _cvCache=new WeakMap();
 function fitCanvas(cv){
-  const dpr=Math.min(2,window.devicePixelRatio||1), r=cv.getBoundingClientRect();
-  cv.width=Math.max(300,r.width*dpr); cv.height=cv.getBoundingClientRect().height*dpr;
-  const g=cv.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0);
-  return {g,w:r.width,h:cv.getBoundingClientRect().height};
+  /* Cached: was getBoundingClientRect x3 + canvas resize EVERY frame (layout thrash, main mobile lag). */
+  let c=_cvCache.get(cv);
+  if(!c){
+    const dpr=Math.min(1.5,window.devicePixelRatio||1), r=cv.getBoundingClientRect();
+    const w=Math.max(300,Math.round(r.width)), h=Math.max(60,Math.round(r.height));
+    cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr);
+    const g=cv.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0);
+    c={g,w,h}; _cvCache.set(cv,c);
+  }
+  return c;
 }
+let _resizeT=0;
+window.addEventListener("resize",()=>{clearTimeout(_resizeT);_resizeT=setTimeout(()=>{document.querySelectorAll("canvas").forEach(cv=>_cvCache.delete(cv));drawWave();drawEQ();drawSpectrum();},150);},{passive:true});
 let wavePeaks=[];
 function computePeaks(){
   const cols=900, n=source.L.length, per=Math.floor(n/cols); wavePeaks=[];
@@ -916,7 +1115,7 @@ function drawSpectrum(){
   g.strokeStyle="rgba(251,191,36,.8)";g.setLineDash([5,5]);g.beginPath();
   g.moveTo(0,h*0.18);g.lineTo(w,h*0.72);g.stroke();g.setLineDash([]);
   if(live&&live.analyser&&playing){
-    const data=new Uint8Array(live.analyser.frequencyBinCount);
+    const data=live._specData||(live._specData=new Uint8Array(live.analyser.frequencyBinCount));
     live.analyser.getByteFrequencyData(data);
     g.beginPath();
     for(let x=0;x<w;x++){
@@ -1104,6 +1303,19 @@ $("playBtn").addEventListener("click",()=>{
   else startPlayback(playOffset>=source.dur-0.05?0:playOffset);
 });
 $("loopBtn").addEventListener("click",e=>{
+  // Rebase the playhead model BEFORE flipping loopOn: currentTime()
+  // depends on loopOn (mod dur when on, capped at dur when off), so
+  // flipping first after any wrap would make it jump to dur and the
+  // loop-change reschedule in tick would schedule from offset=dur
+  // (last-block gain held for the rest of the final iteration).
+  // Rebasing to the in-loop position first keeps both models in
+  // agreement: turning loop OFF, the source (loop=false) plays to the
+  // next buffer end then fires onended, matching playOffset+elapsed
+  // capped at dur; turning it ON, the mod model continues from pos.
+  if(playing&&AC&&source){
+    const pos=currentTime();
+    playOffset=pos; playStartAt=AC.currentTime;
+  }
   loopOn=!loopOn; e.currentTarget.classList.toggle("on",loopOn);
   e.currentTarget.setAttribute("aria-pressed",loopOn);
   if(live&&live.src)live.src.loop=loopOn;
@@ -1167,15 +1379,19 @@ $("dlDecision").addEventListener("click",()=>{
   const rec=decision||{note:"No PERFECT MIX + MASTER run yet this session.",params:{...params},seed:parseInt($("seedIn").value||"1337",10)};
   download(new Blob([JSON.stringify(rec,null,2)],{type:"application/json"}),"qleebo-decision-record.json");
 });
-window.addEventListener("resize",()=>{drawWave();drawEQ();drawSpectrum()});
+/* resize handled debounced in fitCanvas section */
 
 /* ============================== live loop ============================== */
-function tick(){
+let _lastTick=0;
+function tick(ts){
   requestAnimationFrame(tick);
+  if(document.hidden) return;
+  if(ts && ts-_lastTick<66) return; /* ~15 fps UI: was 60 fps canvas+DOM */
+  _lastTick=ts||0;
   if(source)$("tCur").textContent=fmtTime(currentTime());
   if(playing&&live){
     drawWave(); drawSpectrum();
-    const bufL=new Float32Array(live.anL.fftSize), bufR=new Float32Array(live.anR.fftSize);
+    const bufL=live._bufL||(live._bufL=new Float32Array(live.anL.fftSize)), bufR=live._bufR||(live._bufR=new Float32Array(live.anR.fftSize));
     live.anL.getFloatTimeDomainData(bufL); live.anR.getFloatTimeDomainData(bufR);
     let pL=0,pR=0,dot=0,sL=0,sR=0;
     for(let i=0;i<bufL.length;i++){pL=Math.max(pL,Math.abs(bufL[i]));pR=Math.max(pR,Math.abs(bufR[i]));dot+=bufL[i]*bufR[i];sL+=bufL[i]*bufL[i];sR+=bufR[i]*bufR[i]}
@@ -1184,12 +1400,24 @@ function tick(){
     const corr=dot/Math.max(1e-12,Math.sqrt(sL*sR));
     const gr=live.chain.comp?live.chain.comp.reduction:0;
     $("liveRead").textContent=`corr ${fmt(corr,2)} · glue GR ${fmt(gr,1)} dB · ${monitorMode==="proc"?"mastered":monitorMode==="bypass"?"original (matched)":"residual"}`;
-    // dynamic de-harsh: scale cut with live 4.8k energy
-    const freq=new Uint8Array(live.analyser.frequencyBinCount);
-    live.analyser.getByteFrequencyData(freq);
-    const binOf=f=>clamp(Math.floor(f/24000*freq.length),0,freq.length-1);
-    const e48=freq[binOf(4800)]/255;
-    live.chain.deharsh.gain.setTargetAtTime(-params.deharsh*clamp((e48-0.35)*1.8,0,1),AC.currentTime,0.05);
+    // De-harsh runs on the precomputed curve scheduled in startPlayback
+    // (identical to export). In loop mode the curve is pre-scheduled
+    // repeated over a 120 s horizon, so wraps and hidden tabs need no
+    // per-wrap work; reschedule only when depth/trim changed, loop was
+    // toggled vs the scheduled state, the loop horizon has <10 s left
+    // (paced >=5 s after the last schedule so tick cannot spin), or a
+    // failed schedule is due its 5 s retry. The curve is recomputed from
+    // the source start, so its smoothing state at the current position
+    // is exactly the export state there.
+    const tNow=currentTime();
+    const horizonLeft=live.deharshHorizonEnd-AC.currentTime;
+    if(live.deharshDepth!==params.deharsh||live.deharshTrim!==params.trim||
+       live.deharshLoop!==loopOn||
+       (loopOn&&horizonLeft<DEHARSH.loopRescheduleSec&&
+        AC.currentTime-live.deharshScheduledAt>=5)||
+       (live.deharshRetryAt&&AC.currentTime>=live.deharshRetryAt)){
+      rescheduleDeharshLive(AC.currentTime,tNow);
+    }
     // no per-band GR ticks: web skeleton EQ is static, nothing dynamic to meter
   }
 }
