@@ -2185,6 +2185,383 @@
   }
 
 
+  /* ---------- clean-room plugin-class integration (2026-12-15) ----------
+     Generic names only; no proprietary code/assets/presets. Lab-verified
+     designs ported as pure primitives: parallel dynamic EQ + dynamic
+     sidechain EQ (60/60), 10-step BPM sidechain (55/55, verifier R5),
+     dual-release mastering compressor (45/45), modulated FDN space
+     (51/51), evidence-carrying assistant proposals (39/39), unified
+     AUTO orchestration with duck-budget arbitration (no double-duck).
+     Honest scope: offline/block processing on this page, synthetic-demo
+     AUTO wiring; approximations labelled where they exist (one-pole
+     complementary sub split, detector equal-loudness shelf, sample-peak
+     guard is NOT true-peak). Bypass/mix-0 bit-identical at declared
+     latency; silence invents nothing. */
+  function rbjWeb(type, freq, Q, gainDb, sr) {
+    freq = clamp(freq, 10, sr * 0.45); Q = clamp(Q || 0.7071, 0.1, 24);
+    var w = 2 * Math.PI * freq / sr, cw = Math.cos(w), sw = Math.sin(w);
+    var al = sw / (2 * Q), A = Math.pow(10, (gainDb || 0) / 40), sq = 2 * Math.sqrt(A) * al;
+    var b0, b1, b2, a0, a1, a2;
+    if (type === "highpass") { b0 = (1 + cw) / 2; b1 = -(1 + cw); b2 = (1 + cw) / 2; a0 = 1 + al; a1 = -2 * cw; a2 = 1 - al; }
+    else if (type === "lowpass") { b0 = (1 - cw) / 2; b1 = 1 - cw; b2 = (1 - cw) / 2; a0 = 1 + al; a1 = -2 * cw; a2 = 1 - al; }
+    else if (type === "bandpass") { b0 = al; b1 = 0; b2 = -al; a0 = 1 + al; a1 = -2 * cw; a2 = 1 - al; }
+    else if (type === "lowshelf") { b0 = A * ((A + 1) - (A - 1) * cw + sq); b1 = 2 * A * ((A - 1) - (A + 1) * cw); b2 = A * ((A + 1) - (A - 1) * cw - sq); a0 = (A + 1) + (A - 1) * cw + sq; a1 = -2 * ((A - 1) + (A + 1) * cw); a2 = (A + 1) + (A - 1) * cw - sq; }
+    else if (type === "highshelf") { b0 = A * ((A + 1) + (A - 1) * cw + sq); b1 = -2 * A * ((A - 1) + (A + 1) * cw); b2 = A * ((A + 1) + (A - 1) * cw - sq); a0 = (A + 1) - (A - 1) * cw + sq; a1 = 2 * ((A - 1) - (A + 1) * cw); a2 = (A + 1) - (A - 1) * cw - sq; }
+    else { b0 = 1 + al * A; b1 = -2 * cw; b2 = 1 - al * A; a0 = 1 + al / A; a1 = -2 * cw; a2 = 1 - al / A; } // bell
+    return [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0];
+  }
+  function divisionSamplesWeb(bpm, division, sr) {
+    var beats = { "1/2": 2, "1/4": 1, "1/8": 0.5, "1/16": 0.25, "1/8T": 1 / 3, "1/4T": 2 / 3 }[division];
+    if (!beats || !(bpm > 0)) throw new RangeError("divisionSamples: bpm>0 and known division required");
+    return Math.round(beats * 60 / bpm * sr);
+  }
+  function delayLine(n) { // exact-latency ring; n=0 identity
+    var buf = new Float64Array(Math.max(n, 1)), idx = 0;
+    return { push: function (x) { if (!n) return x; var y = buf[idx]; buf[idx] = x; idx = (idx + 1) % n; return y; } };
+  }
+  /* Dynamic EQ core (stateful, block-wise, no per-sample allocation in
+     the loop beyond caller buffers). Bands <=24. detect: band|wide|
+     external; external without sidechain falls back to band detection
+     (fallback flag in evidence). rangeDb signed (cut<0, boost>0). */
+  function createDynamicEqWeb(sr, bands, opts) {
+    opts = opts || {}; bands = bands || [];
+    if (bands.length > 24) throw new RangeError("dynamicEq: max 24 bands");
+    var mix = opts.mix == null ? 1 : opts.mix;
+    if (!(mix >= 0 && mix <= 1)) throw new RangeError("dynamicEq: mix 0..1");
+    var look = Math.max(0, Math.floor(opts.lookaheadSamples || 0));
+    var dL = delayLine(look), dR = delayLine(look);
+    var smooth = 1 - Math.exp(-1 / (0.005 * sr)); // 5 ms gain smoothing
+    var st = bands.map(function (b) {
+      if (!isFinite(b.freq) || !(b.ratio == null || b.ratio >= 1)) throw new RangeError("dynamicEq: invalid band");
+      var relMs = b.releaseDivision ? divisionSamplesWeb(b.bpm || 128, b.releaseDivision, sr) / sr * 1000 : (b.releaseMs || 120);
+      return { b: b, relMs: relMs, envDb: (b.thresholdDb == null ? -18 : b.thresholdDb) - 30,
+        gainDb: b.gainDb || 0, coeffGain: null, c: null, dc: rbjWeb("bandpass", b.freq, b.Q || 1, 0, sr),
+        x1: [0, 0], x2: [0, 0], y1: [0, 0], y2: [0, 0], dx1: 0, dx2: 0, dy1: 0, dy2: 0,
+        peakGrDb: 0, fallback: false };
+    });
+    function processBlock(L, R, scL, scR) {
+      var n = L.length, oL = new Float64Array(n), oR = new Float64Array(n);
+      for (var i = 0; i < n; i++) {
+        var dryL = dL.push(sanitize(L[i])), dryR = dR.push(sanitize(R[i]));
+        var wetL = dryL, wetR = dryR;
+        for (var bi = 0; bi < st.length; bi++) {
+          var s = st[bi], b = s.b, thr = b.thresholdDb == null ? -18 : b.thresholdDb;
+          var det;
+          if (b.detect === "external" && scL) det = Math.max(Math.abs(sanitize(scL[i])), Math.abs(sanitize(scR ? scR[i] : scL[i])));
+          else {
+            if (b.detect === "external") s.fallback = true;
+            if (b.detect === "wide") det = Math.max(Math.abs(sanitize(L[i])), Math.abs(sanitize(R[i])));
+            else { var m = (sanitize(L[i]) + sanitize(R[i])) / 2;
+              var dy = s.dc[0] * m + s.dc[1] * s.dx1 + s.dc[2] * s.dx2 - s.dc[3] * s.dy1 - s.dc[4] * s.dy2;
+              s.dx2 = s.dx1; s.dx1 = m; s.dy2 = s.dy1; s.dy1 = dy; det = Math.abs(dy) * 2; }
+          }
+          var lvlDb = 20 * Math.log10(Math.max(det, 1e-9));
+          var atk = 1 - Math.exp(-1 / (((b.attackMs || 5) / 1000) * sr));
+          var rel = 1 - Math.exp(-1 / ((s.relMs / 1000) * sr));
+          s.envDb += (lvlDb > s.envDb ? atk : rel) * (lvlDb - s.envDb);
+          var knee = b.kneeDb || 0, over = s.envDb - thr, eff = 0;
+          if (knee > 0 && over > -knee / 2 && over < knee / 2) eff = (over + knee / 2) * (over + knee / 2) / (2 * knee);
+          else if (over >= knee / 2) eff = over;
+          var range = b.rangeDb == null ? -12 : b.rangeDb;
+          var gr = Math.sign(range) * Math.min(Math.abs(range), Math.max(0, eff) * (1 - 1 / (b.ratio || 4)));
+          if (Math.abs(gr) > Math.abs(s.peakGrDb)) s.peakGrDb = gr;
+          var target = (b.gainDb || 0) + gr;
+          s.gainDb += smooth * (target - s.gainDb);
+          if (s.coeffGain === null || Math.abs(s.gainDb - s.coeffGain) > 1e-4) {
+            s.c = rbjWeb(b.type || "bell", b.freq, b.Q || 1, s.gainDb, sr); s.coeffGain = s.gainDb;
+          }
+          var c = s.c, inp = [wetL, wetR], out = [0, 0];
+          for (var ch = 0; ch < 2; ch++) {
+            var y = c[0] * inp[ch] + c[1] * s.x1[ch] + c[2] * s.x2[ch] - c[3] * s.y1[ch] - c[4] * s.y2[ch];
+            if (Math.abs(y) < 1e-30) y = 0;
+            s.x2[ch] = s.x1[ch]; s.x1[ch] = inp[ch]; s.y2[ch] = s.y1[ch]; s.y1[ch] = y; out[ch] = y;
+          }
+          wetL = out[0]; wetR = out[1];
+        }
+        oL[i] = mix === 0 ? dryL : (1 - mix) * dryL + mix * wetL;
+        oR[i] = mix === 0 ? dryR : (1 - mix) * dryR + mix * wetR;
+      }
+      return [oL, oR];
+    }
+    return { processBlock: processBlock, latencySamples: look,
+      evidence: function () { return st.map(function (s) { return { freq: s.b.freq, peakGrDb: s.peakGrDb, releaseMs: s.relMs, fallback: s.fallback }; }); } };
+  }
+  function runBlocks(core, L, R, scL, scR) {
+    var oL = new Float64Array(L.length), oR = new Float64Array(R.length), B = 4096;
+    for (var s = 0; s < L.length; s += B) {
+      var e = Math.min(L.length, s + B);
+      var r = core.processBlock(L.subarray(s, e), R.subarray(s, e),
+        scL ? scL.subarray(s, e) : null, scR ? scR.subarray(s, e) : null);
+      oL.set(r[0], s); oR.set(r[1], s);
+    }
+    return [oL, oR];
+  }
+  function dynamicEqProcess(L, R, sr, opts) {
+    opts = opts || {};
+    if (opts.bypass) return { L: Float64Array.from(L), R: Float64Array.from(R), latencySamples: 0, evidence: [] };
+    var core = createDynamicEqWeb(sr, opts.bands || [], opts);
+    var r = runBlocks(core, L, R, opts.sidechainL, opts.sidechainR);
+    return { L: r[0], R: r[1], latencySamples: core.latencySamples, evidence: core.evidence() };
+  }
+  /* 10-step sidechain (web port): BPM grid lock (cap 512-sample snap),
+     low-band onset detection, lookahead-funded attack, division
+     release with taper, sub-only duck (one-pole complementary split,
+     declared approximation), collision gate (no sub energy = no duck),
+     evidence per hit. Kick stem optional; else detector derived. */
+  function sidechainDuckProcess(L, R, sr, opts) {
+    opts = opts || {};
+    var depth = opts.depthDb == null ? 6 : Math.abs(opts.depthDb);
+    var look = Math.max(0, Math.floor(opts.lookaheadSamples == null ? 256 : opts.lookaheadSamples));
+    if (opts.bypass || depth === 0) return { L: Float64Array.from(L), R: Float64Array.from(R), latencySamples: 0, evidence: { onsets: [], bpm: opts.bpm || null, maxDuckDb: 0 } };
+    var n = L.length, det = new Float64Array(n), aLP = 1 - Math.exp(-2 * Math.PI * 150 / sr), lp = 0;
+    for (var i = 0; i < n; i++) {
+      var src = opts.kickL ? sanitize(opts.kickL[i]) : (sanitize(L[i]) + sanitize(R[i])) / 2;
+      lp += aLP * (src - lp); det[i] = opts.kickL ? Math.abs(src) : Math.abs(lp);
+    }
+    var onsets = [], last = -sr, peak = 0;
+    for (i = 0; i < n; i++) if (det[i] > peak) peak = det[i];
+    var thr = Math.max(peak * 0.35, 1e-4);
+    if (n && det[0] > thr) { onsets.push(0); last = 0; }
+    for (i = 1; i < n; i++) {
+      if (det[i] > thr && det[i - 1] <= thr && i - last > sr * 0.12) { onsets.push(i); last = i; }
+    }
+    var bpm = opts.bpm || null;
+    if (!bpm && onsets.length > 2) {
+      var iv = []; for (i = 1; i < onsets.length; i++) iv.push(onsets[i] - onsets[i - 1]);
+      iv.sort(function (x, y) { return x - y; });
+      bpm = 60 * sr / iv[Math.floor(iv.length / 2)];
+      while (bpm < 90) bpm *= 2; while (bpm > 180) bpm /= 2;
+    }
+    var relSamp = bpm ? divisionSamplesWeb(bpm, opts.division || "1/8", sr) : Math.round(0.18 * sr);
+    var gain = new Float64Array(n).fill(1), maxDuck = 0, hits = [];
+    var subA = 1 - Math.exp(-2 * Math.PI * 120 / sr), subL = 0, subR = 0, subEnv = 0;
+    var subAt = new Float64Array(n);
+    for (i = 0; i < n; i++) { var m2 = (sanitize(L[i]) + sanitize(R[i])) / 2;
+      subEnv += (Math.abs(m2) > subEnv ? 0.01 : 0.0005) * (Math.abs(m2) - subEnv); subAt[i] = subEnv; }
+    onsets.forEach(function (o) {
+      var snapped = o;
+      if (bpm) { var grid = divisionSamplesWeb(bpm, "1/16", sr);
+        var cand = Math.round(o / grid) * grid;
+        if (Math.abs(cand - o) <= 512) snapped = cand; }
+      if (subAt[Math.min(n - 1, o)] < 0.005 && !opts.kickL) { hits.push({ onset: o, snapped: snapped, duckDb: 0, collision: false }); return; }
+      hits.push({ onset: o, snapped: snapped, duckDb: -depth, collision: true });
+      var start = Math.max(0, snapped - look), atkLen = Math.max(1, snapped - start);
+      for (var j = start; j < Math.min(n, snapped + relSamp); j++) {
+        var gDb;
+        if (j < snapped) gDb = -depth * (j - start + 1) / atkLen;
+        else { var t = (j - snapped) / relSamp; gDb = -depth * (1 - t) * (1 - t); }
+        var g = db2lin(gDb); if (g < gain[j]) gain[j] = g;
+        if (-gDb > maxDuck) maxDuck = -gDb;
+      }
+    });
+    var oL = new Float64Array(n), oR = new Float64Array(n);
+    for (i = 0; i < n; i++) {
+      subL += subA * (sanitize(L[i]) - subL); subR += subA * (sanitize(R[i]) - subR);
+      oL[i] = sanitize(L[i]) - subL * (1 - gain[i]);
+      oR[i] = sanitize(R[i]) - subR * (1 - gain[i]);
+    }
+    return { L: oL, R: oR, latencySamples: 0, // offline: envelope precomputed, audio undelayed; lookahead shapes attack only
+      evidence: { onsets: hits, lookaheadSamples: look, bpm: bpm, releaseSamples: relSamp, maxDuckDb: -maxDuck } };
+  }
+  /* Dual-release mastering compressor core. No internal ceiling (makeup can exceed 0 dBFS);
+     ceiling stage downstream owns true-peak. */
+  function createMasterCompWeb(sr, opts) {
+    opts = opts || {};
+    var thr = opts.thresholdDb == null ? -18 : opts.thresholdDb, ratio = opts.ratio || 3;
+    var knee = opts.kneeDb == null ? 6 : opts.kneeDb, look = Math.max(0, Math.floor(opts.lookaheadSamples || 0));
+    var mix = opts.mix == null ? 1 : opts.mix, crest = clamp(opts.crestBlend == null ? 0.5 : opts.crestBlend, 0, 1);
+    var dL = delayLine(look), dR = delayLine(look);
+    var envPeak = -90, envRms = 0, maxGr = 0, sumGr = 0, cnt = 0;
+    var aAtk = 1 - Math.exp(-1 / (0.003 * sr)), aRelFast = 1 - Math.exp(-1 / (0.06 * sr));
+    var aRms = 1 - Math.exp(-1 / (0.25 * sr));
+    function staticGr(levelDb) {
+      var over = levelDb - thr, eff = 0;
+      if (knee > 0 && over > -knee / 2 && over < knee / 2) eff = (over + knee / 2) * (over + knee / 2) / (2 * knee);
+      else if (over >= knee / 2) eff = over;
+      return -eff * (1 - 1 / ratio);
+    }
+    return { latencySamples: look,
+      processBlock: function (L, R) {
+        var n = L.length, oL = new Float64Array(n), oR = new Float64Array(n);
+        for (var i = 0; i < n; i++) {
+          var dryL = dL.push(sanitize(L[i])), dryR = dR.push(sanitize(R[i]));
+          var det = Math.max(Math.abs(sanitize(L[i])), Math.abs(sanitize(R[i])));
+          var lvl = 20 * Math.log10(Math.max(det, 1e-9));
+          envPeak += (lvl > envPeak ? aAtk : aRelFast) * (lvl - envPeak);
+          envRms += aRms * (det * det - envRms);
+          var rmsDb = 10 * Math.log10(Math.max(envRms, 1e-18));
+          var gr = crest * staticGr(envPeak) + (1 - crest) * staticGr(rmsDb + 3);
+          if (-gr > maxGr) maxGr = -gr; sumGr += -gr; cnt++;
+          var g = db2lin(gr * mix + (opts.makeupDb || 0));
+          oL[i] = dryL * (mix === 0 ? 1 : g); oR[i] = dryR * (mix === 0 ? 1 : g);
+        }
+        return [oL, oR];
+      },
+      evidence: function () { return { maxGrDb: -maxGr, meanGrDb: cnt ? -sumGr / cnt : 0, guard: "no internal ceiling; downstream ceiling stage owns limiting" }; } };
+  }
+  function masterCompProcess(L, R, sr, opts) {
+    opts = opts || {};
+    if (opts.bypass) return { L: Float64Array.from(L), R: Float64Array.from(R), latencySamples: 0, evidence: { maxGrDb: 0, meanGrDb: 0 } };
+    var core = createMasterCompWeb(sr, opts), r = runBlocks(core, L, R);
+    return { L: r[0], R: r[1], latencySamples: core.latencySamples, evidence: core.evidence() };
+  }
+  /* Modulated 8-line Hadamard FDN space. Width 0 => wet mono exact, dry stereo preserved (mono-safe);
+     freeze bounded (feedback < 1 always). Wet-only return optional. */
+  function createFdnWeb(sr, opts) {
+    opts = opts || {};
+    var rt60 = clamp(opts.rt60Sec || 1.8, 0.2, 12), wet = clamp(opts.wet == null ? 0.25 : opts.wet, 0, 1);
+    var width = clamp(opts.width == null ? 0.7 : opts.width, 0, 1);
+    var damp = clamp(opts.damping == null ? 0.35 : opts.damping, 0, 0.95);
+    var base = [1557, 1617, 1491, 1422, 1277, 1356, 1188, 1116];
+    var lines = base.map(function (d) {
+      var len = Math.max(64, Math.round(d * sr / 44100));
+      return { buf: new Float64Array(len + 64), len: len, idx: 0, lp: 0,
+        g: Math.pow(10, -3 * (len / sr) / rt60) * (opts.freeze ? 0.999 : 1) };
+    });
+    var pre = delayLine(Math.round((opts.predelayMs || 12) / 1000 * sr));
+    var phase = 0;
+    return { latencySamples: 0,
+      processBlock: function (L, R) {
+        var n = L.length, oL = new Float64Array(n), oR = new Float64Array(n);
+        for (var i = 0; i < n; i++) {
+          var inp = pre.push((sanitize(L[i]) + sanitize(R[i])) / 2);
+          phase += 2 * Math.PI * 0.7 / sr;
+          var reads = new Float64Array(8);
+          for (var k = 0; k < 8; k++) {
+            var ln = lines[k], mod = Math.round(12 * Math.sin(phase + k * 1.7));
+            var ri = ((ln.idx - ln.len + mod) % ln.buf.length + ln.buf.length) % ln.buf.length;
+            ln.lp += (1 - damp) * (ln.buf[ri] - ln.lp);
+            reads[k] = ln.lp;
+          }
+          // Hadamard mix (unitary /sqrt(8)) then feedback write
+          for (k = 0; k < 8; k++) {
+            var s2 = 0;
+            for (var j = 0; j < 8; j++) s2 += (((k & j).toString(2).split("1").length - 1) % 2 ? -1 : 1) * reads[j];
+            var ln2 = lines[k];
+            ln2.buf[ln2.idx] = inp * 0.35 + (s2 / Math.sqrt(8)) * ln2.g;
+            ln2.idx = (ln2.idx + 1) % ln2.buf.length;
+          }
+          var wetL = (reads[0] + reads[1] + reads[2] + reads[3]) / 4;
+          var wetR = (reads[4] + reads[5] + reads[6] + reads[7]) / 4;
+          var mid = (wetL + wetR) / 2, side = (wetL - wetR) / 2;
+          oL[i] = sanitize(L[i]) * (1 - wet * 0.5) + wet * (mid + width * side);
+          oR[i] = sanitize(R[i]) * (1 - wet * 0.5) + wet * (mid - width * side);
+          if (wet === 0) { oL[i] = sanitize(L[i]); oR[i] = sanitize(R[i]); }
+        }
+        return [oL, oR];
+      },
+      evidence: function () { return { rt60Sec: rt60, wet: wet, width: width }; } };
+  }
+  function fdnReverbProcess(L, R, sr, opts) {
+    opts = opts || {};
+    if (opts.bypass || opts.wet === 0) return { L: Float64Array.from(L), R: Float64Array.from(R), latencySamples: 0, evidence: { rt60Sec: opts.rt60Sec || 1.8, wet: 0 } };
+    var core = createFdnWeb(sr, opts), r = runBlocks(core, L, R);
+    return { L: r[0], R: r[1], latencySamples: 0, evidence: core.evidence() };
+  }
+  /* Assistant proposals: measured feature -> bounded move + evidence.
+     Silence/no-source => empty chain, nothing invented. */
+  function assistantProposals(analysis, opts) {
+    opts = opts || {};
+    if (!analysis || typeof analysis.lufs !== "number" || !isFinite(analysis.lufs)) return { moves: [], noSource: true };
+    var moves = [], target = opts.targetLufs == null ? -14 : opts.targetLufs;
+    function add(feature, measured, bound, tgt, move) {
+      moves.push({ feature: feature, measured: measured, bound: bound, target: tgt, move: move });
+    }
+    if (Math.abs(analysis.lufs - target) > 1)
+      add("loudness", +analysis.lufs.toFixed(2), 1, target, "loudness gain " + clamp(target - analysis.lufs, -12, 12).toFixed(2) + " dB (ceiling-guarded)");
+    if (analysis.monoLossDb != null && analysis.monoLossDb < -3)
+      add("monoLoss", +analysis.monoLossDb.toFixed(2), -3, -1, "per-band width repair + mono-bass guard");
+    if (analysis.sibilanceRatio > 0.18)
+      add("sibilance", +analysis.sibilanceRatio.toFixed(3), 0.18, 0.12, "dynamic EQ de-ess band 6.5 kHz, range capped -8 dB");
+    if (analysis.crestDb != null && analysis.crestDb > 18)
+      add("crest", +analysis.crestDb.toFixed(2), 18, 14, "dual-release mastering compression, crest blend");
+    if (analysis.correlation != null && analysis.correlation < 0)
+      add("correlation", +analysis.correlation.toFixed(3), 0, 0.3, "translation guard before any width increase (Tier1 blocks Tier4)");
+    return { moves: moves, noSource: false };
+  }
+  /* Duck-budget arbitration: sidechain + dynamic-EQ sub duck share one
+     budget so they never double-duck. Returns scaled depths. */
+  function arbitrateDuckWeb(budgetDb, sidechainDepthDb, dynEqRangeDb) {
+    budgetDb = isFinite(budgetDb) ? Math.max(0, budgetDb) : 0;
+    var sc = isFinite(sidechainDepthDb) ? Math.abs(sidechainDepthDb) : 0;
+    var eq = isFinite(dynEqRangeDb) ? Math.abs(dynEqRangeDb) : 0, tot = sc + eq;
+    if (tot <= budgetDb || tot === 0) return { sidechainDepthDb: sc, dynEqRangeDb: eq, scaled: false };
+    var f = budgetDb / tot;
+    return { sidechainDepthDb: sc * f, dynEqRangeDb: eq * f, scaled: true };
+  }
+  /* Unified AUTO orchestration, stage-wise async (yields between stages,
+     cancellable, progress). Shared analysis -> assistant proposals ->
+     arbitrated sidechain + dynamic EQ -> compressor -> space ->
+     loudness/ceiling. Every decision in move log with evidence.
+     Tier gates evaluated on measured output; ceiling sole owner last. */
+  async function autoOrchestrateAsync(L, R, sr, opts) {
+    opts = opts || {};
+    var preset = AUTO_TARGETS[opts.preset || "streaming"] || AUTO_TARGETS.streaming;
+    var strength = clamp(isFinite(opts.strength) ? opts.strength : 1, 0, 1);
+    var macros = opts.macros || {};
+    var moves = [], latency = 0;
+    function tick(p) {
+      if (opts.onProgress) opts.onProgress(p);
+      if (opts.isCancelled && opts.isCancelled()) return false;
+      return new Promise(function (res) { setTimeout(function () { res(true); }, 0); });
+    }
+    if (strength === 0) return { L: Float64Array.from(L), R: Float64Array.from(R), moves: [{ move: "strength 0: bit-identical bypass" }], latencySamples: 0, bypass: true };
+    var an = autoAnalyse(L, R, sr, true);
+    if (an.lufs == null) { var sL = new Float64Array(L.length), sR = new Float64Array(R.length);
+      for (var si = 0; si < L.length; si++) { sL[si] = sanitize(L[si]); sR[si] = sanitize(R[si]); }
+      return { L: sL, R: sR, moves: [{ move: "no-source (silence/non-finite): empty chain, nothing invented, non-finite sanitised to 0" }], latencySamples: 0, noSource: true }; }
+    var prop = assistantProposals(an, { targetLufs: preset.lufs });
+    prop.moves.forEach(function (m) { moves.push({ move: "assistant: " + m.move, evidence: m }); });
+    if (!(await tick(0.15))) return null;
+    var punch = macros.punch == null ? 0.3 : macros.punch;
+    var arb = arbitrateDuckWeb(9, (3 + 6 * punch) * strength, 6 * strength);
+    moves.push({ move: "duck arbitration: sidechain " + arb.sidechainDepthDb.toFixed(2) + " dB + dynamic-EQ sub " + arb.dynEqRangeDb.toFixed(2) + " dB within 9 dB budget" + (arb.scaled ? " (scaled, no double-duck)" : "") });
+    var sc = sidechainDuckProcess(L, R, sr, { bpm: opts.bpm, depthDb: arb.sidechainDepthDb, division: "1/8" });
+    latency += sc.latencySamples;
+    moves.push({ move: "10-step BPM sidechain: bpm " + (sc.evidence.bpm ? sc.evidence.bpm.toFixed(1) : "unmeasured") + ", hits " + sc.evidence.onsets.length + ", max duck " + sc.evidence.maxDuckDb.toFixed(2) + " dB, release " + sc.evidence.releaseSamples + " samples" });
+    if (!(await tick(0.35))) return null;
+    var deq = dynamicEqProcess(sc.L, sc.R, sr, { lookaheadSamples: 240, bands: [
+      { type: "bell", freq: 60, Q: 0.9, thresholdDb: -24, ratio: 4, attackMs: 2, releaseDivision: "1/8", bpm: sc.evidence.bpm || 128, rangeDb: -arb.dynEqRangeDb, detect: "external" },
+      { type: "bell", freq: 3200, Q: 1.2, thresholdDb: -20, ratio: 3, attackMs: 3, releaseMs: 90, rangeDb: -6 * strength, detect: "band" },
+      { type: "bell", freq: 6500, Q: 1.4, thresholdDb: -22, ratio: 4, attackMs: 2, releaseMs: 70, rangeDb: -8 * strength, detect: "band" },
+      { type: "highshelf", freq: 9000, Q: 0.7, gainDb: 2 * ((macros.air == null ? 0.3 : macros.air) - 0.3), thresholdDb: -18, ratio: 2, attackMs: 10, releaseMs: 150, rangeDb: -3 * strength, detect: "wide" }
+    ], sidechainL: L, sidechainR: R });
+    latency += deq.latencySamples;
+    moves.push({ move: "dynamic EQ + dynamic sidechain EQ: peak GR " + deq.evidence.map(function (e) { return e.freq + "Hz " + e.peakGrDb.toFixed(2) + "dB"; }).join(", ") });
+    if (!(await tick(0.55))) return null;
+    var comp = masterCompProcess(deq.L, deq.R, sr, { thresholdDb: -16, ratio: 2 + 2 * (macros.warmth == null ? 0.4 : macros.warmth), lookaheadSamples: 128, crestBlend: 0.5 });
+    latency += comp.latencySamples;
+    moves.push({ move: "dual-release mastering compressor: max GR " + comp.evidence.maxGrDb.toFixed(2) + " dB, mean " + comp.evidence.meanGrDb.toFixed(2) + " dB (" + comp.evidence.guard + ")" });
+    if (!(await tick(0.7))) return null;
+    var spaceWet = 0.35 * (macros.space == null ? 0.2 : macros.space) * strength;
+    var sp = fdnReverbProcess(comp.L, comp.R, sr, { wet: spaceWet, rt60Sec: 1.8, width: 0.7 });
+    moves.push({ move: "modulated FDN space: wet " + spaceWet.toFixed(3) + ", RT60 target 1.8 s, mono-safe width" });
+    if (!(await tick(0.85))) return null;
+    var outL = sp.L, outR = sp.R;
+    var curLufs = lufsIntegrated(outL, outR, sr);
+    if (curLufs != null) {
+      var gDb = clamp(preset.lufs - curLufs, -12, 12) * strength, g = db2lin(gDb);
+      for (var i = 0; i < outL.length; i++) { outL[i] *= g; outR[i] *= g; }
+      moves.push({ move: "loudness gain " + gDb.toFixed(2) + " dB toward " + preset.lufs + " LUFS (measured " + curLufs.toFixed(2) + ")" });
+    }
+    var ceil = enforceCeiling(outL, outR, preset.ceilingDb); // mutates in place
+    moves.push({ move: "ceiling enforcement last (sole owner) at " + preset.ceilingDb + " dBTP target, measured TP " + ceil.tpDb.toFixed(2) + " dB" });
+    var after = autoAnalyse(outL, outR, sr, true);
+    var dcMean = 0; for (i = 0; i < outL.length; i++) dcMean += (outL[i] + outR[i]) / 2;
+    dcMean = outL.length ? Math.abs(dcMean / outL.length) : 0;
+    var pinkRms = null;
+    if (after.bands && after.bands.length) { var pe = 0, pc = 0;
+      after.bands.forEach(function (b) { if (isFinite(b.devDb)) { pe += b.devDb * b.devDb; pc++; } });
+      if (pc) pinkRms = Math.sqrt(pe / pc); }
+    var tiers = evaluateTiers({ tpDb: ceil.tpDb, ceilingDb: preset.ceilingDb,
+      dcDb: dcMean > 0 ? lin2db(dcMean) : -120,
+      corr: after.correlation, monoLossDb: after.monoLossDb, pinkRmsDb: pinkRms });
+    moves.push({ move: "tier gates: " + (tiers.failures.length ? tiers.failures.join("; ") : "all measured tiers pass") });
+    if (!(await tick(1))) return null;
+    return { L: outL, R: outR, moves: moves, latencySamples: latency,
+      before: an, after: after, tiers: tiers, proposals: prop.moves };
+  }
+
   return {
     clamp: clamp, db2lin: db2lin, lin2db: lin2db, sanitize: sanitize,
     mulberry32: mulberry32, fft: fft,
@@ -2215,6 +2592,9 @@
     AUTO_TARGETS: AUTO_TARGETS, autoAnalyse: autoAnalyse, autoMaster: autoMaster,
     autoMixStems: autoMixStems, createAutoController: createAutoController, lufsIntegrated: lufsIntegrated, translationGuard: translationGuard,
     createSpscRing: createSpscRing, spscRingFromBuffer: spscRingFromBuffer, SPSC_HEADER_INTS: SPSC_HEADER_INTS,
-    analyzeAsync: analyzeAsync, truePeakFastLin: truePeakFastLin, truePeakFastLinAsync: truePeakFastLinAsync, FAST_TP_MARGIN_DB: FAST_TP_MARGIN_DB, createErrorLog: createErrorLog, CPU_SHED_ORDER: CPU_SHED_ORDER, CPU_NEVER_SHED: CPU_NEVER_SHED
+    analyzeAsync: analyzeAsync, truePeakFastLin: truePeakFastLin, truePeakFastLinAsync: truePeakFastLinAsync, FAST_TP_MARGIN_DB: FAST_TP_MARGIN_DB, createErrorLog: createErrorLog, dynamicEqProcess: dynamicEqProcess, sidechainDuckProcess: sidechainDuckProcess,
+    masterCompProcess: masterCompProcess, fdnReverbProcess: fdnReverbProcess, assistantProposals: assistantProposals,
+    arbitrateDuckWeb: arbitrateDuckWeb, autoOrchestrateAsync: autoOrchestrateAsync, divisionSamplesWeb: divisionSamplesWeb,
+    CPU_SHED_ORDER: CPU_SHED_ORDER, CPU_NEVER_SHED: CPU_NEVER_SHED
   };
 });

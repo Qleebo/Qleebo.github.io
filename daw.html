@@ -110,7 +110,7 @@
 <body>
 <main>
   <section class="card" id="newBanner" aria-label="New functions">
-    <div class="micro">NEW · 2026-12-15 build · upload-freeze fix + error log</div>
+    <div class="micro">NEW · 2026-12-15 build · dynamic EQ + sidechain EQ + BPM sidechain + mastering comp + FDN space + assistant AUTO</div>
     <h2>New functions</h2>
     <p class="sub"><b>AUTO</b> fully-dynamic automatic mixing + mastering (panel below, synthetic demo stems),
     membrane + magnet (Jiles–Atherton) enhancer, pink-noise ruler, collision ducking, translation guard.
@@ -394,7 +394,13 @@
         re-processed one. A failed run clears the previous result and disables both.</p>
         <p id="autoStatus" class="note">No AUTO output yet.</p>
         <p id="autoRead" style="font-variant-numeric:tabular-nums">not run yet — no AUTO output to audition or export</p>
-        <div id="autoMoves" style="font-size:12px;white-space:pre-wrap"></div></div>
+        <div id="autoMoves" style="font-size:12px;white-space:pre-wrap"></div>
+        <hr>
+        <p class="note"><b>NEW unified AUTO orchestration</b> (clean-room, generic names): assistant proposals from measured analysis → arbitrated 10-step BPM sidechain + dynamic EQ / dynamic sidechain EQ (shared 9 dB duck budget, no double-duck) → dual-release mastering compressor → modulated FDN space → loudness → ceiling last. Stage-wise async with progress + cancel (yields between stages), every decision in the move log, errors to Error Log. Synthetic demo stems only, same audition/export as above. Approximations labelled in move log (one-pole sub split; compressor has no internal ceiling, ceiling stage owns limiting).</p>
+        <button id="autoOrchBtn" class="primary" style="width:100%">▶ AUTO ORCHESTRATE — dynamic EQ + sidechain + comp + space (synthetic demo)</button>
+        <button id="autoOrchCancel" class="small" disabled>Cancel orchestration</button>
+        <p id="autoOrchStatus" class="note">Orchestration not run yet.</p>
+        <div id="autoOrchMoves" style="font-size:12px;white-space:pre-wrap"></div></div>
     </div>
   </section>
 
@@ -2138,6 +2144,40 @@ logEvent("page", "QLEEBO DAW loaded");
     statusEl.textContent='AUTO failed — previous output cleared; audition/export disabled.';
     logEvent('auto','AUTO synthetic-demo run failed: '+(err&&err.message?err.message:String(err)));
    }
+  });
+  var orchBtn=document.getElementById('autoOrchBtn'), orchCancel=document.getElementById('autoOrchCancel');
+  var orchStatus=document.getElementById('autoOrchStatus'), orchMoves=document.getElementById('autoOrchMoves');
+  var orchCancelled=false;
+  if(orchCancel) orchCancel.addEventListener('click',function(){ orchCancelled=true; });
+  if(orchBtn) orchBtn.addEventListener('click',async function(){
+    var Q=window.QLEEBO_DSP, sr=22050, N=sr;
+    var preset=document.getElementById('autoPreset').value;
+    orchCancelled=false; orchBtn.disabled=true; if(orchCancel) orchCancel.disabled=false;
+    try{
+      function tone(f,a){var x=new Float64Array(N);for(var i=0;i<N;i++)x[i]=a*Math.sin(2*Math.PI*f*i/sr);return x;}
+      var L=new Float64Array(N), R=new Float64Array(N);
+      var parts=[tone(55,0.35),tone(440,0.2),tone(3200,0.07),tone(6500,0.06)];
+      for(var i=0;i<N;i++){ var v=0; parts.forEach(function(p){v+=p[i];});
+        if(i%(sr/2)<3000) v+=0.4*Math.exp(-(i%(sr/2))/500)*Math.sin(2*Math.PI*55*i/sr);
+        L[i]=v; R[i]=v*0.95; }
+      var r=await Q.autoOrchestrateAsync(L,R,sr,{preset:preset,bpm:120,
+        strength:document.getElementById('autoStrength').value/100,
+        macros:{warmth:document.getElementById('mWarmth').value/100,air:document.getElementById('mAir').value/100,
+                punch:document.getElementById('mPunch').value/100,space:document.getElementById('mSpace').value/100},
+        isCancelled:function(){return orchCancelled;},
+        onProgress:function(p){ orchStatus.textContent='Orchestrating… '+Math.round(p*100)+'% (stage-wise async)'; }});
+      if(!r){ orchStatus.textContent='Orchestration cancelled — no output kept.'; setAutoResult(null,0,null); return; }
+      setAutoResult(r,sr,preset);
+      orchMoves.textContent=r.moves.map(function(m){return '• '+m.move;}).join('\n');
+      orchStatus.textContent='Orchestration ready (synthetic demo, '+sr+' Hz, latency '+r.latencySamples+' samples declared): audition/export above. LUFS '+
+        (r.before&&r.before.lufs!=null?r.before.lufs.toFixed(2):'n/a')+' -> '+(r.after&&r.after.lufs!=null?r.after.lufs.toFixed(2):'n/a')+'.';
+      logEvent('auto','AUTO orchestration synthetic-demo preset '+preset+' moves '+r.moves.length+' latency '+r.latencySamples);
+    }catch(err){
+      setAutoResult(null,0,null); orchMoves.textContent='';
+      orchStatus.textContent='Orchestration failed — see Error Log.';
+      if(window.qleeboLogError) window.qleeboLogError('auto-orchestrate','daw AUTO panel',err,'previous output cleared; audition/export disabled');
+      logEvent('auto','AUTO orchestration failed: '+(err&&err.message?err.message:String(err)));
+    }finally{ orchBtn.disabled=false; if(orchCancel) orchCancel.disabled=true; }
   });
 })();
 </script>
