@@ -307,6 +307,41 @@
   </section>
 
   <section class="card">
+    <h2>AUTO — fully dynamic automatic mixing + mastering</h2>
+    <p class="sub">Best of 8 seeded candidates under declared objective (offline render, seconds-scale; controller path is the realtime one) — not a taste guarantee.
+    Analyse (LUFS/true-peak/pink/correlation/crest/sibilance; masking in stem ducking) → auto-mix stems
+    (FxNorm levels + collision ducking) → auto-master (corrective EQ → mono-bass guard →
+    de-ess → JA tape → parallel/OTT/DET → translation guard → clipper → loudness gain → ceiling enforcement).
+    Seeded optimiser evaluates candidates on the full signal; baseline always included,
+    so never worse by the declared objective. Every move logged with measured delta + reason.
+    Tier 0 ceiling enforced + objective penalty; aesthetic never trades against ceiling. Strength 0 = raw stem sum / bit-identical master bypass.</p>
+    <div class="lab" style="margin-top:12px">
+      <div class="ctl"><label>Target preset</label>
+        <select id="autoPreset" style="width:100%">
+          <option value="streaming">Streaming −14 LUFS / −1 dBTP</option>
+          <option value="club">Club −9 LUFS / −0.5 dBTP</option>
+          <option value="podcast">Podcast −16 LUFS / −1 dBTP</option>
+          <option value="broadcast">Broadcast −23 LUFS / −1 dBTP</option>
+        </select>
+        <label>Strength <output id="o-autoStrength">100%</output></label>
+        <input type="range" id="autoStrength" min="0" max="100" step="1" value="100"></div>
+      <div class="ctl"><label>Macro intent (under-hood view in move log)</label>
+        <label>Warmth <output id="o-mWarmth">40%</output></label>
+        <input type="range" id="mWarmth" min="0" max="100" value="40">
+        <label>Air <output id="o-mAir">30%</output></label>
+        <input type="range" id="mAir" min="0" max="100" value="30">
+        <label>Punch <output id="o-mPunch">30%</output></label>
+        <input type="range" id="mPunch" min="0" max="100" value="30">
+        <label>Space <output id="o-mSpace">20%</output></label>
+        <input type="range" id="mSpace" min="0" max="100" value="20"></div>
+      <div class="ctl"><label>Run on generated demo stems (synthetic, no music files)</label>
+        <button id="autoBtn" class="primary" style="width:100%">▶ AUTO MIX + MASTER</button>
+        <p id="autoRead" style="font-variant-numeric:tabular-nums">not run yet</p>
+        <div id="autoMoves" style="font-size:12px;white-space:pre-wrap"></div></div>
+    </div>
+  </section>
+
+  <section class="card">
     <h2>Verify — measured, not hardcoded</h2>
     <p class="sub">Each test runs for real in this browser and reports its measured number.
     Pass/fail is decided from that number against the stated threshold. If a test fails, it says FAIL.</p>
@@ -1330,6 +1365,37 @@ $("verifyBtn").onclick = async () => {
   $("verifyBtn").disabled = false;
 };
 logEvent("page", "QLEEBO DAW loaded");
+
+/* AUTO engine panel wiring (generated demo stems only) */
+(function(){
+  var btn=document.getElementById('autoBtn'); if(!btn||!window.QLEEBO_DSP) return;
+  ['autoStrength','mWarmth','mAir','mPunch','mSpace'].forEach(function(id){
+    var el=document.getElementById(id), out=document.getElementById('o-'+id);
+    if(el&&out) el.addEventListener('input',function(){out.textContent=el.value+'%';});
+  });
+  btn.addEventListener('click',function(){
+    var Q=window.QLEEBO_DSP, sr=22050, N=sr;
+    function tone(f,a){var x=new Float64Array(N);for(var i=0;i<N;i++)x[i]=a*Math.sin(2*Math.PI*f*i/sr)*(0.7+0.3*Math.sin(2*Math.PI*2*i/sr));return x;}
+    function mix(a,b){var y=new Float64Array(N);for(var i=0;i<N;i++)y[i]=a[i]+b[i];return y;}
+    var stems=[
+      {name:'vocal',L:tone(1000,0.22),R:tone(1000,0.22),priority:10},
+      {name:'synth',L:mix(tone(1000,0.3),tone(250,0.18)),R:mix(tone(1000,0.3),tone(250,0.18)),priority:1},
+      {name:'drums',L:tone(120,0.28),R:tone(120,0.28),priority:5}];
+    var r=Q.autoMixStems(stems,sr,{preset:document.getElementById('autoPreset').value,
+      targetLufs:Q.AUTO_TARGETS[document.getElementById('autoPreset').value].lufs,
+      ceilingDb:Q.AUTO_TARGETS[document.getElementById('autoPreset').value].ceilingDb,
+      seed:42,strength:document.getElementById('autoStrength').value/100,
+      macros:{warmth:document.getElementById('mWarmth').value/100,air:document.getElementById('mAir').value/100,
+              punch:document.getElementById('mPunch').value/100,space:document.getElementById('mSpace').value/100}});
+    document.getElementById('autoRead').textContent=
+      'LUFS (post-duck mix) '+r.before.lufs.toFixed(2)+' -> '+r.after.lufs.toFixed(2)+
+      ' | TP '+r.after.truePeakDb.toFixed(2)+' dBTP | masking reduced '+r.maskingReductionDb.toFixed(2)+
+      ' dB (masker-energy metric) | objective '+r.objective.toFixed(3)+' vs baseline '+r.baselineObjective.toFixed(3)+
+      ' | trim '+r.trimDb.toFixed(2)+' dB';
+    document.getElementById('autoMoves').textContent=r.moves.map(function(m){
+      return m.stage+': '+m.reason;}).join('\n');
+  });
+})();
 </script>
 </body>
 </html>
