@@ -140,8 +140,8 @@ a{color:var(--cyan)}
     Every meter on this page is computed from your actual audio, in your browser.
     Nothing is uploaded anywhere: the audio never leaves this tab.</p>
     <div class="pills">
-      <span class="pill">core <b>93/93 tests</b></span>
-      <span class="pill">24-band dynamic EQ</span>
+      <span class="pill">core <b>104/104 tests</b></span>
+      <span class="pill">24-band skeleton EQ (static) · dynamic bank in native core</span>
       <span class="pill">pink-noise skeleton</span>
       <span class="pill">seeded · deterministic</span>
       <span class="pill">export <b>48 kHz / 24-bit WAV</b></span>
@@ -177,7 +177,7 @@ a{color:var(--cyan)}
       <div class="readout" id="liveRead">corr — · GR — dB</div>
     </div>
     <div style="margin-top:12px"><canvas id="spectrum" aria-label="Live spectrum analyser"></canvas></div>
-    <div class="legend"><span><i style="background:var(--cyan)"></i>live spectrum (processed)</span><span><i style="background:var(--amber)"></i>pink-noise slope reference</span></div>
+    <div class="legend"><span><i style="background:var(--cyan)"></i>live spectrum (processed)</span><span><i style="background:var(--amber)"></i>pink slope guide (uncalibrated diagonal — measured pink compliance is in the DAW page)</span></div>
     <div class="status" id="status" role="status"></div>
   </section>
 
@@ -210,7 +210,7 @@ a{color:var(--cyan)}
         <th>#</th><th>Score ↓</th><th>LUFS*</th><th>True peak*</th><th>Crest</th><th>Mono loss</th><th>Harsh</th><th>Trim / Comp / Sat</th>
       </tr></thead><tbody></tbody></table>
     </div>
-    <p class="small mut">* Loudness is a K-weighted approximation and true peak a 4×-oversampled estimate in this web preview —
+    <p class="small mut">* Loudness is a K-weighted approximation and true peak an 8-phase Hann windowed-sinc estimate (radius 192, edge intervals max(zero-pad, reflect)) in this web preview —
     labelled as such everywhere. The native core meters both to spec. Search renders the loudest 8 s excerpt; the chosen
     settings then render the full track.</p>
   </section>
@@ -230,20 +230,21 @@ a{color:var(--cyan)}
   </section>
 
   <!-- 24 BAND -->
-  <section class="card" aria-label="24 band dynamic EQ">
-    <div class="micro">04 · 24-band dynamic EQ + pink skeleton</div>
+  <section class="card" aria-label="24 band skeleton EQ">
+    <div class="micro">04 · 24-band skeleton EQ (static) + pink skeleton</div>
     <h2>Spectrum vs corridor</h2>
     <p class="small mut">24 log-spaced bands, 30 Hz–16 kHz. Bars are the measured deviation from the adaptive pink-noise
     skeleton fitted to <em>this</em> track (a corridor, not a forced curve — real music tilts steeper than pink).
     The green line is the correction solved against the <em>summed</em> response of all 24 overlapping bands, applied
-    live in the chain scaled by the Dynamic EQ amount control. During playback the violet ticks show per-band
-    gain-reduction estimate from the live spectrum.</p>
+    live in the chain scaled by the skeleton EQ amount control. This web EQ is <b>static</b> —
+    the per-band dynamic bank with real gain-reduction metering lives in the native core;
+    no GR ticks are drawn here because no dynamic gain exists in this chain to measure.</p>
     <canvas id="eqviz" aria-label="24 band spectrum deviation and correction"></canvas>
     <div class="legend">
       <span><i style="background:var(--cyan)"></i>measured deviation</span>
       <span><i style="background:rgba(251,191,36,.5)"></i>±2.5 dB corridor</span>
       <span><i style="background:var(--green)"></i>solved correction</span>
-      <span><i style="background:var(--violet)"></i>live GR estimate</span>
+      <span>static correction only — dynamic GR metering is native-core</span>
     </div>
     <div class="readout" id="eqRead" style="margin-top:10px">—</div>
   </section>
@@ -255,7 +256,8 @@ a{color:var(--cyan)}
     <p class="small mut">Chain: 12 Hz DC high-pass → input trim → mono-maker (M/S, mono below crossover) → mud / presence /
     de-harsh / air EQ → 24-band skeleton EQ → glue compressor → tanh saturation (4× oversampled waveshaper) →
     limiter → master. Realtime preview limiting is a fast compressor approximation; offline render and export use a
-    true 5 ms lookahead gain envelope that guarantees the ceiling. That difference is stated, not hidden.</p>
+    5 ms lookahead gain envelope plus a windowed-sinc true-peak re-measure loop that trims
+    to ceiling − 0.30 dB by that named estimator (0.30 dB safety margin, verified against an independent radius-256 estimator on hot noise). That difference is stated, not hidden.</p>
     <div class="ctlgrid" id="controls"></div>
     <div class="btnrow">
       <button class="btn" id="resetBtn" type="button">Reset to spec defaults</button>
@@ -283,8 +285,8 @@ a{color:var(--cyan)}
     <div class="micro">07 · Export</div>
     <h2>Highest quality out</h2>
     <p class="small mut">Full-track offline render at 48 kHz with the lookahead limiter envelope applied, encoded as
-    24-bit WAV in your browser. No resampling beyond the 48 kHz render rate, no dither needed at 24-bit from a
-    float master at this ceiling, no server involved.</p>
+    24-bit WAV in your browser. No resampling beyond the 48 kHz render rate; seeded TPDF dither
+    (seed 1337) applied once at float→24-bit reduction; no server involved.</p>
     <div class="btnrow">
       <button class="btn primary" id="dlWav" type="button">⬇ Download mastered WAV · 48 kHz / 24-bit</button>
     </div>
@@ -297,7 +299,7 @@ a{color:var(--cyan)}
     <h2>Where the native plugin stands</h2>
     <p class="small mut">This page is the live test surface. The real product — a clean-room native Windows VST3 for
     FL Studio — is built in verified hourly cycles, 24/7 until <b>22 Dec 2026, 04:48 CET</b>.
-    Verified state as of <b>2026-12-15</b>: test suite now <b>93 passed, 0 failed</b> (was 85/85).</p>
+    Verified state as of <b>2026-12-15</b>: test suite now <b>104 passed, 0 failed</b> (was 93/93).</p>
     <div class="steps">
       <div class="step"><div class="n">PHASE 1 · CORE CHAIN</div><h4>Mastering core <span class="tag">✓ 24/24</span></h4>
         <p>Trim, mono-maker, EQ, glue, ADAA tanh saturation, true-peak limiter. Ceiling never exceeded on adversarial
@@ -342,14 +344,22 @@ a{color:var(--cyan)}
         −13.82 dB with tone −0.02 dB; ceiling −1.253 dBTP held (ceiling −1.0); toggle resets repair state
         (no stale tail); repair-on core CPU 8.2% of one core on the build VM. Web preview does not run
         this native repair path — approximation labelled, not hidden.</p></div>
-      <div class="step"><div class="n">NEXT SLICE</div><h4>Vocal cleaner <span class="tag next">queued</span></h4>
-        <p>De-ess / de-plosive / resonance control on the dynamic-EQ bank and WOLA foundations, then
+      <div class="step"><div class="n">PHASE 9 · SLICE (e) · 2026-12-15</div><h4>Vocal cleaner <span class="tag">✓ 104/104</span></h4>
+        <p>Landed verified standalone in the native C++ core — <b>not yet wired into the core chain</b>.
+        No STFT gating on the vocal (watery-artifact ban): series minimum-phase nodes with stereo-linked
+        discrimination detectors. Measured: de-ess sibilance −7.00 dB with vowel −0.02 dB, vowel/quiet
+        sibilance untouched (0.000 dB leak); de-plosive burst −4.56 dB while sustained 60 Hz bass is
+        released untouched (crest-factor discrimination); resonance honk 1200 Hz −2.27 dB, 800 Hz spared;
+        breath noise −1.94 dB only when unvoiced; presence +4.00 dB at 3.8 kHz; disabled bit-identical,
+        latency 0; CPU 1.67% of one core on the build VM. Web preview does not run this native module yet.</p></div>
+      <div class="step"><div class="n">NEXT SLICE</div><h4>FDN reverb core wiring <span class="tag next">queued</span></h4>
+        <p>Wire the verified FDN reverb into the chain (return before the limiter, host tail report), then
         48 kHz/32-bit sample generation with spectral cut-and-replace, VST3 wrapper with Glossy Glow UI,
         AI agent sync, hardening.</p></div>
     </div>
     <h3 style="margin-top:18px">Honest reds &amp; preview limits</h3>
     <ul class="tight">
-      <li>Web loudness = K-weighted <b>approximation</b>; true peak = 4× cubic-interpolation <b>estimate</b>. Native core meters to spec.</li>
+      <li>Web loudness = K-weighted <b>approximation</b>; true peak = 8-phase Hann windowed-sinc <b>estimate</b> (radius 192, DC-normalised, edge max(zero-pad, reflect) — conservative at abrupt edges, not a guarantee vs arbitrary reconstruction filters). Native core meters to spec.</li>
       <li>Realtime preview limiter is a compressor approximation; export uses the real lookahead envelope.</li>
       <li>Native: Eco-mode aliasing at max drive misses its gate (Studio is default); loudness metering not yet certified; no VST3 binary yet.</li>
       <li>“Perfect” = measured optimum against the stated objective. Your ears, loudness-matched A/B, give the final verdict.</li>
@@ -360,8 +370,10 @@ a{color:var(--cyan)}
   audio is processed locally in this tab and never uploaded · deterministic seeded renders, AI-off = classic DSP.</footer>
 </div>
 
+<script src="qleebo-dsp.js"></script>
 <script>
 "use strict";
+const Q=window.QLEEBO_DSP;
 /* ============================== utilities ============================== */
 const $=id=>document.getElementById(id);
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
@@ -381,15 +393,15 @@ const PARAM_DEFS=[
  {k:"width",label:"Stereo width (above crossover)",min:0,max:150,step:1,def:100,unit:"%",hint:"Side gain. Limited by measured mono fold-down loss in the objective."},
  {k:"mud",label:"Mud cut · 320 Hz Q1.4",min:-6,max:3,step:.1,def:-1.8,unit:"dB",hint:"Low-mid cleanup where kick, bass and vocal body collide."},
  {k:"presence",label:"Presence · 3.8 kHz Q1.0",min:-3,max:6,step:.1,def:1.5,unit:"dB",hint:"Vocal / lead intelligibility region."},
- {k:"deharsh",label:"Dynamic de-harsh · 4.8 kHz Q2",min:0,max:6,step:.1,def:2,unit:"dB max",hint:"Cut depth scales live with measured 4.8 kHz energy. No static dulling."},
+ {k:"deharsh",label:"De-harsh · 4.8 kHz Q2 (live-monitor dynamic, export static)",min:0,max:6,step:.1,def:2,unit:"dB max",hint:"Live preview scales cut with measured 4.8 kHz energy; offline render/export applies static −depth/2. Preview ≠ export at this stage — stated, native core has the real detector."},
  {k:"air",label:"Air shelf · 10 kHz",min:-2,max:6,step:.1,def:2.2,unit:"dB",hint:"Top-end openness. Watch harshness and true peak."},
  {k:"dynEq",label:"24-band skeleton EQ amount",min:0,max:100,step:1,def:55,unit:"%",hint:"How far the solved pink-skeleton correction is applied."},
  {k:"compThr",label:"Glue threshold",min:-30,max:0,step:.5,def:-12,unit:"dB",hint:"Bus glue. Aim 1–3 dB gain reduction; the limiter should not do all the work."},
  {k:"compRatio",label:"Glue ratio",min:1.5,max:6,step:.1,def:2.5,unit:":1",hint:"Higher = more crest loss. Penalised in the objective."},
  {k:"compAtk",label:"Glue attack",min:1,max:100,step:1,def:20,unit:"ms",hint:"Slower attack preserves transients and punch."},
  {k:"compRel",label:"Glue release",min:20,max:600,step:5,def:100,unit:"ms",hint:"Too fast pumps; too slow flattens. Crest-aware in the native core."},
- {k:"sat",label:"Tanh saturation drive",min:0,max:40,step:1,def:12,unit:"%",hint:"ADAA in native core; 4× oversampled waveshaper here. Harmonics phase-locked to source."},
- {k:"ceiling",label:"Limiter ceiling",min:-3,max:-0.1,step:.1,def:-1,unit:"dBTP",hint:"Guaranteed by the lookahead envelope on render/export."},
+ {k:"sat",label:"Tanh saturation drive",min:0,max:40,step:1,def:12,unit:"%",hint:"0% = bit-identity. ADAA in native core; 4× oversampled waveshaper here."},
+ {k:"ceiling",label:"Limiter ceiling",min:-3,max:-0.1,step:.1,def:-1,unit:"dBTP",hint:"Render/export: lookahead envelope + sinc true-peak re-measure loop (8-phase Hann sinc radius 192 estimator, trims to ceiling − 0.30 dB by that estimator)."},
  {k:"master",label:"Master volume",min:0,max:100,step:1,def:85,unit:"%",hint:"Monitor level. Does not affect export loudness."},
 ];
 const params={}; PARAM_DEFS.forEach(d=>params[d.k]=d.def);
@@ -481,15 +493,10 @@ function analyze(L,R,sr,quick){
   const rms=Math.sqrt(sumSq/(2*n)), monoRms=Math.sqrt(monoSq/n);
   const corr=dot/Math.max(1e-12,Math.sqrt(sqL*sqR));
   const dc=Math.max(Math.abs(sumL/n),Math.abs(sumR/n));
-  // true-peak estimate: 4x cubic (Catmull-Rom) interpolation
-  let tp=peak;
-  const step=(quick||n>sr*20)?2:1;
-  for(const ch of [L,R]) for(let i=1;i<n-2;i+=step){
-    const p0=ch[i-1],p1=ch[i],p2=ch[i+1],p3=ch[i+2];
-    for(const t of [0.25,0.5,0.75]){
-      const v=0.5*((2*p1)+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t*t+(-p0+3*p1-3*p2+p3)*t*t*t);
-      const a=Math.abs(v); if(a>tp)tp=a;
-    }}
+  // true-peak estimate: 8-phase Hann windowed-sinc (qleebo-dsp.js, radius 192,
+  // DC-normalised, edge max(zero-pad, reflect); cubic/radius-32 estimators
+  // removed — they under-read hot noise vs a radius-256 estimator)
+  let tp=Q.truePeakLin([L,R]);
   // K-weighted loudness approximation (BS.1770 shelf + HP, ungated + simple gate)
   const shelf=biquadCoeffs("highshelf",1681.97,0.7071,3.999,sr);
   const hp=biquadCoeffs("highpass",38.135,0.5,0,sr);
@@ -584,10 +591,8 @@ function bufferFrom(ctx,L,R,sr){
   const b=ctx.createBuffer(2,L.length,sr); b.copyToChannel(L,0); b.copyToChannel(R,1); return b;
 }
 function satCurve(drivePct){
-  const k=1+drivePct/100*9, curve=new Float32Array(1024);
-  const norm=Math.tanh(k);
-  for(let i=0;i<1024;i++){const x=i/511.5-1;curve[i]=Math.tanh(k*x)/norm}
-  return curve;
+  const k=drivePct<=0?0:0.3+drivePct/100*4.5; // 0% = bit-identity curve
+  return Q.makeTanhCurve(k,1024);
 }
 function buildChain(ctx,p,offline){
   const input=ctx.createGain();
@@ -722,7 +727,7 @@ async function renderOffline(p,L,R,sr){
   return {L:oL,R:oR,sr:48000};
 }
 function applyLookaheadLimiter(L,R,sr,ceilingDb){
-  const ceil=db2lin(ceilingDb-0.25), n=L.length, look=Math.floor(sr*0.005); // 0.4 dB inter-sample safety margin so estimated true peak stays under ceiling
+  const ceil=db2lin(ceilingDb-0.25), n=L.length, look=Math.floor(sr*0.005); // envelope sample-peak target ceiling-0.25 dB; TP enforcement below adds its own margin
   const peak=new Float32Array(n);
   for(let i=0;i<n;i++)peak[i]=Math.max(Math.abs(L[i]),Math.abs(R[i]));
   // sliding window max over [i, i+look]
@@ -743,19 +748,12 @@ function applyLookaheadLimiter(L,R,sr,ceilingDb){
     if(gain[i]<g)g=gain[i]; else g=gain[i]+(g-gain[i])*rel;
     L[i]*=g; R[i]*=g;
   }
-  // final safety clamp at ceiling (should be inaudible; guarantees spec)
+  // final safety clamp at ceiling-0.25 dB sample peak (envelope already there;
+  // clamp only catches envelope overshoot)
   for(let i=0;i<n;i++){L[i]=clamp(L[i],-ceil,ceil);R[i]=clamp(R[i],-ceil,ceil)}
-  // measured true-peak trim: estimate inter-sample peak (4x cubic, same estimator
-  // as the meter) and scale down by any excess so TP <= ceiling by measurement
-  let tp=0;
-  for(const ch of [L,R]) for(let i=1;i<n-2;i++){
-    const p0=ch[i-1],p1=ch[i],p2=ch[i+1],p3=ch[i+2];
-    for(const t of [0.25,0.5,0.75]){
-      const v=Math.abs(0.5*((2*p1)+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t*t+(-p0+3*p1-3*p2+p3)*t*t*t));
-      if(v>tp)tp=v;
-    }}
-  const ceilLin=db2lin(ceilingDb);
-  if(tp>ceilLin){const g=ceilLin/tp*0.999; for(let i=0;i<n;i++){L[i]*=g;R[i]*=g}}
+  // measured true-peak enforcement loop: named sinc estimator, scale, re-measure
+  // (qleebo-dsp.js enforceCeiling, radius 192, 0.30 dB estimator safety margin)
+  Q.enforceCeiling(L,R,ceilingDb);
 }
 function excerpt(L,R,sr,seconds){
   const want=Math.min(L.length,Math.floor(sr*seconds));
@@ -802,7 +800,7 @@ function renderFaults(a){
   $("faults").innerHTML=faults.map(f=>`
     <div class="fault"><div class="head"><span class="code">${f.code}</span>
     <span class="sev ${f.sev}">${f.sev==="ok"?"pass":f.sev}</span>
-    <span class="readout">confidence ${fmt(f.conf*100,0)}%</span></div>
+    <span class="readout">detector prior ${fmt(f.conf*100,0)}% (uncalibrated)</span></div>
     <div class="nums">measured ${fmt(f.measured,2)} ${f.unit} · threshold ${fmt(f.threshold,2)} · Δ ${sgn(f.delta,2)}</div>
     <div class="fix">${f.fix}</div></div>`).join("");
   return faults;
@@ -879,7 +877,6 @@ function drawWave(){
   });
   g.fillStyle="rgba(255,255,255,.85)"; g.fillRect(prog*w-1,4,2,h-8);
 }
-let liveGR=new Array(24).fill(0);
 function drawEQ(){
   const cv=$("eqviz"),{g,w,h}=fitCanvas(cv);
   g.clearRect(0,0,w,h);
@@ -896,7 +893,6 @@ function drawEQ(){
     g.fillStyle=Math.abs(d)<=2.5?"rgba(52,211,153,.8)":d>0?"rgba(251,113,133,.85)":"rgba(34,211,238,.85)";
     const top=Math.min(y(d),y(0));
     g.fillRect(x+2,top,bw-4,Math.max(2,Math.abs(y(d)-y(0))));
-    if(liveGR[i]>0.2){g.fillStyle="#a78bfa";g.fillRect(x+2,y(0)+3,bw-4,clamp(liveGR[i]*3,2,26))}
     if(i%3===0||i===23){g.fillStyle="#63769c";const f=BAND_CENTERS[i];g.fillText(f>=1000?(f/1000).toFixed(f>=10000?0:1)+"k":Math.round(f)+"",x+1,h-12)}
   }
   // correction line
@@ -1091,19 +1087,7 @@ async function renderFullCompare(){
 
 /* ============================== WAV encode ============================== */
 function encodeWav24(L,R,sr){
-  const n=L.length, bytes=44+n*2*3, buf=new ArrayBuffer(bytes), v=new DataView(buf);
-  const wstr=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
-  wstr(0,"RIFF");v.setUint32(4,bytes-8,true);wstr(8,"WAVE");wstr(12,"fmt ");
-  v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,2,true);
-  v.setUint32(24,sr,true);v.setUint32(28,sr*2*3,true);v.setUint16(32,6,true);v.setUint16(34,24,true);
-  wstr(36,"data");v.setUint32(40,n*6,true);
-  let o=44;
-  for(let i=0;i<n;i++)for(const ch of [L,R]){
-    let s=clamp(ch[i],-1,1); let iv=Math.round(s*8388607);
-    if(iv<0)iv+=16777216;
-    v.setUint8(o++,iv&255);v.setUint8(o++,(iv>>8)&255);v.setUint8(o++,(iv>>16)&255);
-  }
-  return new Blob([buf],{type:"audio/wav"});
+  return new Blob([Q.encodeWav24Data(L,R,sr,1337)],{type:"audio/wav"}); // seeded TPDF dither
 }
 
 /* ============================== events ============================== */
@@ -1164,7 +1148,7 @@ $("dlWav").addEventListener("click",async e=>{
     const a=analyze(r.L,r.R,48000,true);
     const base=source.name.replace(/\.[^.]+$/,"").replace(/[^\w\- ]+/g,"").trim()||"qleebo";
     download(encodeWav24(r.L,r.R,48000),base+" — QLEEBO master 48k24.wav");
-    setStatus("exportStatus",`Exported 48 kHz/24-bit WAV · measured ${fmt(a.lufs,1)} LUFS* · TP ${fmt(a.truePeakDb,2)} dBTP* · ceiling ${fmt(params.ceiling,1)} dBTP guaranteed by envelope.`);
+    setStatus("exportStatus",`Exported 48 kHz/24-bit WAV · measured ${fmt(a.lufs,1)} LUFS* · TP ${fmt(a.truePeakDb,2)} dBTP* · ceiling ${fmt(params.ceiling,1)} dBTP by named sinc TP estimator (radius 192, −0.30 dB margin) re-measure loop.`);
   }catch(err){setStatus("exportStatus","Export error: "+err.message)}
   e.currentTarget.disabled=false;
 });
@@ -1199,14 +1183,7 @@ function tick(){
     const binOf=f=>clamp(Math.floor(f/24000*freq.length),0,freq.length-1);
     const e48=freq[binOf(4800)]/255;
     live.chain.deharsh.gain.setTargetAtTime(-params.deharsh*clamp((e48-0.35)*1.8,0,1),AC.currentTime,0.05);
-    // per-band GR estimate ticks
-    let changed=false;
-    for(let i=0;i<24;i++){
-      const e=freq[binOf(BAND_CENTERS[i])]/255;
-      const grEst=clamp((e-0.55)*Math.abs(eqCorrection[i])*params.dynEq/100*1.6,0,6);
-      if(Math.abs(grEst-liveGR[i])>0.25){liveGR[i]=grEst;changed=true}
-    }
-    if(changed)drawEQ();
+    // no per-band GR ticks: web skeleton EQ is static, nothing dynamic to meter
   }
 }
 
