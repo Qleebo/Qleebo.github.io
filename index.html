@@ -139,17 +139,35 @@ a{color:var(--cyan)}
   <header class="hero">
     <div class="micro">QLEEBO OZONE · Web test surface · Native VST3 in build</div>
     <h1>Mastering<br><span class="g">Workstation</span></h1>
-    <p>Upload a track, press one button, hear the measured optimum — then override anything.
-    Every meter on this page is computed from your actual audio, in your browser.
-    Nothing is uploaded anywhere: the audio never leaves this tab.</p>
+    <p>Upload a track, press one button, hear the best candidate found under the stated
+    objective — then override anything. Audio meters and analysis on this page are computed
+    from your audio in your browser; loudness/true-peak are labelled estimators, and fault
+    detector priors, the pink guide diagonal and build-progress numbers are static or
+    uncalibrated where labelled. Nothing is uploaded anywhere: the audio never leaves this tab.</p>
     <div class="pills">
-      <span class="pill">core <b>113/113 tests</b></span>
+      <span class="pill">native core <b>113/113 tests</b> (static report, not measured here)</span>
       <span class="pill">24-band skeleton EQ (static) · dynamic bank in native core</span>
       <span class="pill">pink-noise skeleton</span>
-      <span class="pill">seeded · deterministic</span>
+      <span class="pill">seeded · deterministic (same browser + settings)</span>
       <span class="pill">export <b>48 kHz / 24-bit WAV</b></span>
     </div>
   </header>
+
+  <section class="card" id="newBanner" aria-label="New functions" style="border-color:var(--cyan)">
+    <div class="micro">NEW · 2026-12-15 build · upload-freeze fix + error log</div>
+    <h2>New functions on this site</h2>
+    <p class="small"><b>Here:</b> upload WAV/MP3/FLAC below → analysis runs chunked with progress + cancel (no freeze) →
+    <b>Perfect Mix + Master</b> one-button seeded optimiser → A/B → 48 kHz/24-bit WAV export.
+    <b><a href="daw.html">DAW page:</a></b> AUTO fully-dynamic mix+master, membrane+magnet enhancer, pink ruler,
+    collision ducking, translation guard. If you see an old page, hard-refresh (Ctrl+F5) — GitHub Pages caches ~10 min.</p>
+    <div class="btnrow"><label class="file" for="fileIn">⬆ Upload your WAV now</label>
+    <a class="btn" href="daw.html#autoPanel" style="text-decoration:none">▶ Open AUTO mix + master</a></div>
+    <div id="upProgWrap" style="display:none;margin-top:10px">
+      <div class="progress" style="display:block"><i id="upProgBar" style="width:0%"></i></div>
+      <p class="small mut" id="upProgText" role="status">Working…</p>
+      <button class="btn" id="upCancel" type="button">Cancel</button>
+    </div>
+  </section>
 
   <!-- SOURCE + TRANSPORT -->
   <section class="card" aria-label="Source and transport">
@@ -160,9 +178,10 @@ a{color:var(--cyan)}
     <div class="btnrow">
       <label class="file" for="fileIn">⬆ Upload WAV / MP3 / FLAC</label>
       <input type="file" id="fileIn" accept="audio/*,.wav,.mp3,.flac,.m4a,.ogg">
-      <button class="btn" id="testBtn" type="button">↺ Regenerate test signal</button>
+      <button class="btn" id="testBtn" type="button">↺ Reset to test signal (identical each time)</button>
     </div>
-    <div style="margin-top:14px"><canvas id="wave" aria-label="Waveform. Tap to seek."></canvas></div>
+    <div style="margin-top:14px"><canvas id="wave" aria-label="Source waveform. Tap to seek."></canvas></div>
+    <p class="small mut">Waveform: source only (unprocessed), tap to seek. Peaks are subsampled and can miss narrow transients.</p>
     <div class="transport">
       <button class="playbtn" id="playBtn" type="button" aria-label="Play or pause">▶</button>
       <span class="time"><span id="tCur">0:00.0</span> / <span id="tDur">0:00.0</span></span>
@@ -173,14 +192,14 @@ a{color:var(--cyan)}
         <button type="button" data-mode="resid">Residual</button>
       </div>
     </div>
-    <p class="small mut" id="abNote">A/B is loudness-matched after the first offline render (match gain shown here). Residual solos processed − original.</p>
+    <p class="small mut" id="abNote">A/B original is unmatched (0 dB) until the first offline render sets the loudness-match gain shown here. Residual solos processed − original, not delay/phase-aligned and not loudness-matched, monitor only (never exported).</p>
     <div class="meters">
-      <div><span class="micro">Peak L</span><div class="meterbar"><div class="meterfill" id="mL"></div></div></div>
-      <div><span class="micro">Peak R</span><div class="meterbar"><div class="meterfill" id="mR"></div></div></div>
-      <div class="readout" id="liveRead">corr — · GR — dB</div>
+      <div><span class="micro">Peak L (pre-master)</span><div class="meterbar"><div class="meterfill" id="mL"></div></div></div>
+      <div><span class="micro">Peak R (pre-master)</span><div class="meterbar"><div class="meterfill" id="mR"></div></div></div>
+      <div class="readout" id="liveRead">corr — · processed glue GR — dB</div>
     </div>
     <div style="margin-top:12px"><canvas id="spectrum" aria-label="Live spectrum analyser"></canvas></div>
-    <div class="legend"><span><i style="background:var(--cyan)"></i>live spectrum (processed)</span><span><i style="background:var(--amber)"></i>pink slope guide (uncalibrated diagonal — measured pink compliance is in the DAW page)</span></div>
+    <div class="legend"><span><i style="background:var(--cyan)"></i><span id="spectrumLegend">live spectrum (monitored: mastered)</span></span><span><i style="background:var(--amber)"></i>pink slope guide (uncalibrated diagonal — measured pink compliance is in the DAW page)</span><span>peak bars: analyser-window max, −48…0 dBFS scale, pre-master (master slider does not move them); reset on pause/source change</span></div>
     <div class="status" id="status" role="status"></div>
   </section>
 
@@ -188,10 +207,13 @@ a{color:var(--cyan)}
   <section class="card" aria-label="One button master">
     <div class="micro">02 · One button</div>
     <h2>Perfect Mix + Master</h2>
-    <p class="small mut">Analyses the track, then runs a <b>seeded candidate search</b>: every candidate is really rendered
-    offline and measured. The objective penalises loudness error, true-peak excess, crest loss, mono fold-down loss,
-    harshness and spectral-corridor deviation. Candidate 0 is your current settings — the result can never be worse
-    than where you started, by the objective. Same seed + same audio = same decision, every time.</p>
+    <p class="small mut">Analyses the track, then runs a <b>seeded candidate search</b> on the loudest 8 s excerpt:
+    every candidate is really rendered offline and quick-measured. The objective penalises loudness error, true-peak
+    excess, crest loss, mono fold-down loss, harshness, correlation, spectral-corridor deviation and low-side energy.
+    Candidate 0 is your current settings, so the winner can never be worse than where you started <em>on that excerpt
+    under that objective</em> — not a guarantee for the full track or your ears. Ceiling and master are not searched
+    (ceiling stays as set, master is monitor-only). Same seed + same audio + same starting settings + same browser
+    WebAudio implementation = same decision; compressor/waveshaper ballistics are browser-defined.</p>
     <div class="btnrow" style="align-items:end">
       <div class="field"><label for="targetSel">Loudness target</label>
         <select id="targetSel">
@@ -205,7 +227,7 @@ a{color:var(--cyan)}
       <div class="field"><label for="candSel">Candidates</label>
         <select id="candSel"><option>9</option><option selected>15</option><option>25</option></select></div>
     </div>
-    <button class="perfect" id="perfectBtn" type="button">✦ PERFECT MIX + MASTER<small>Analyse · seeded search · measured optimum</small></button>
+    <button class="perfect" id="perfectBtn" type="button">✦ PERFECT MIX + MASTER<small>Analyse · seeded search · best candidate under stated objective</small></button>
     <div class="progress" id="prog"><i></i></div>
     <div class="status" id="perfectStatus"></div>
     <div class="tblwrap" id="candWrap" style="display:none">
@@ -214,8 +236,10 @@ a{color:var(--cyan)}
       </tr></thead><tbody></tbody></table>
     </div>
     <p class="small mut">* Loudness is a K-weighted approximation and true peak an 8-phase Hann windowed-sinc estimate (radius 192, edge intervals max(zero-pad, reflect)) in this web preview —
-    labelled as such everywhere. The native core meters both to spec. Search renders the loudest 8 s excerpt; the chosen
-    settings then render the full track.</p>
+    labelled as such everywhere. The native core meters both to spec. Search renders the loudest 8 s excerpt (quick
+    analysis); the chosen settings then render the full track. Objective weights (heuristic, disclosed): loudness
+    error²×3, true-peak excess²×36, crest loss beyond 1.5 dB²×1.2, mono loss beyond −3 dB²×1.5, harshness beyond
+    1.5 dB²×1.4, correlation below 0.25²×30, corridor error²×2.2, low-side beyond 8%²×0.8.</p>
   </section>
 
   <!-- ANALYSIS -->
@@ -236,17 +260,19 @@ a{color:var(--cyan)}
   <section class="card" aria-label="24 band skeleton EQ">
     <div class="micro">04 · 24-band skeleton EQ (static) + pink skeleton</div>
     <h2>Spectrum vs corridor</h2>
-    <p class="small mut">24 log-spaced bands, 30 Hz–16 kHz. Bars are the measured deviation from the adaptive pink-noise
+    <p class="small mut">24 log-spaced bands, 30 Hz–16 kHz. Bars are the measured deviation of the <b>mid signal only</b>
+    (side-only content is invisible to deviation/harshness/corridor) from the adaptive pink-noise
     skeleton fitted to <em>this</em> track (a corridor, not a forced curve — real music tilts steeper than pink).
-    The green line is the correction solved against the <em>summed</em> response of all 24 overlapping bands, applied
-    live in the chain scaled by the skeleton EQ amount control. This web EQ is <b>static</b> —
+    The green line is the correction from a Gauss-Seidel solver against a <b>Gaussian band-overlap model</b>
+    (σ=1.6 bands, target −0.75×deviation clamped ±6 dB, gains clamped ±7 dB) — an approximation of, not the exact
+    summed Q2.2 biquad response — applied live in the chain scaled by the skeleton EQ amount control. This web EQ is <b>static</b> —
     the per-band dynamic bank with real gain-reduction metering lives in the native core;
     no GR ticks are drawn here because no dynamic gain exists in this chain to measure.</p>
     <canvas id="eqviz" aria-label="24 band spectrum deviation and correction"></canvas>
     <div class="legend">
-      <span><i style="background:var(--cyan)"></i>measured deviation</span>
+      <span><i style="background:var(--cyan)"></i>measured deviation (mid only)</span>
       <span><i style="background:rgba(251,191,36,.5)"></i>±2.5 dB corridor</span>
-      <span><i style="background:var(--green)"></i>solved correction</span>
+      <span><i style="background:var(--green)"></i>model-solved correction (scaled by amount)</span>
       <span>static correction only — dynamic GR metering is native-core</span>
     </div>
     <div class="readout" id="eqRead" style="margin-top:10px">—</div>
@@ -256,9 +282,11 @@ a{color:var(--cyan)}
   <section class="card" aria-label="Mastering chain controls">
     <div class="micro">05 · Mastering chain</div>
     <h2>Every control is real</h2>
-    <p class="small mut">Chain: 12 Hz DC high-pass → input trim → mono-maker (M/S, mono below crossover) → mud / presence /
-    de-harsh / air EQ → 24-band skeleton EQ → glue compressor → tanh saturation (4× oversampled waveshaper) →
-    limiter → master. Realtime preview limiting is a fast compressor approximation; offline render and export use a
+    <p class="small mut">Chain: 12 Hz DC high-pass → input trim → mono-maker (M/S, side high-passed at crossover,
+    ~12 dB/oct) → mud / presence / de-harsh / air EQ → 24-band skeleton EQ → glue compressor (knee fixed 6 dB) →
+    tanh saturation (4× oversampled waveshaper) → limiter → master (monitor only).
+    Realtime preview limiting is a fast compressor approximation and the preview can exceed the ceiling;
+    offline render and export use a
     5 ms lookahead gain envelope plus a windowed-sinc true-peak re-measure loop that trims
     to ceiling − 0.30 dB by that named estimator (0.30 dB safety margin, verified against an independent radius-256 estimator on hot noise). That difference is stated, not hidden.</p>
     <div class="ctlgrid" id="controls"></div>
@@ -271,9 +299,11 @@ a{color:var(--cyan)}
   <section class="card" aria-label="Fault protocol">
     <div class="micro">06 · Protocol logging fault system</div>
     <h2>Faults → theoretical corrections</h2>
-    <p class="small mut">Stable fault codes, exact detectors, measured value vs threshold, and the correction derived
-    from the measured delta — with expected improvement and cost. Every detection is appended to a hash-chained log
-    (FNV-1a chain in this preview) so gaps or edits are detectable. Export it as JSONL.</p>
+    <p class="small mut">Stable fault codes, measured value vs threshold, and the theoretical correction derived
+    from the measured delta. Detector priors are uncalibrated constants, severity bands are heuristic, and some
+    corrections have no corresponding control on this page (labelled in each card). Every detection is appended to a
+    hash-chained log (FNV-1a chain in this preview — casual tamper evidence, not cryptographic proof). Export it as JSONL.</p>
+    <p class="small mut" id="faultContext">Cards: source analysis.</p>
     <div id="faults"></div>
     <h3 style="margin-top:18px">Append-only fault log</h3>
     <pre class="log" id="faultLog">— no entries yet —</pre>
@@ -288,7 +318,8 @@ a{color:var(--cyan)}
     <div class="micro">07 · Export</div>
     <h2>Highest quality out</h2>
     <p class="small mut">Full-track offline render at 48 kHz with the lookahead limiter envelope applied, encoded as
-    24-bit WAV in your browser. No resampling beyond the 48 kHz render rate; seeded TPDF dither
+    24-bit WAV in your browser. Upload decode resamples to the 48 kHz context rate (files with &gt;2 channels use
+    only L/R; mono is duplicated); export itself renders at 48 kHz with no further rate change. Seeded TPDF dither
     (seed 1337) applied once at float→24-bit reduction; no server involved.</p>
     <div class="btnrow">
       <button class="btn primary" id="dlWav" type="button">⬇ Download mastered WAV · 48 kHz / 24-bit</button>
@@ -362,7 +393,7 @@ a{color:var(--cyan)}
         burst-then-silence tail present, wet −6 vs −24 dB gives exactly +18.00 dB tail; ceiling
         −1.247 dBTP held at wet 0 dB / RT60 12 s (ceiling −1.0); toggle off fades the return then resets
         (re-enable on silence: no stale tail); deterministic and block-size invariant; reverb-on core CPU
-        7.1% of one core on the build VM. Web preview reverb is an approximation, labelled.</p></div>
+        7.1% of one core on the build VM. This web preview has no reverb control or node — the native FDN is not run here.</p></div>
       <div class="step"><div class="n">NEXT SLICE</div><h4>Vocal cleaner core wiring <span class="tag next">queued</span></h4>
         <p>Wire the verified vocal cleaner into the chain, then 48 kHz/32-bit sample generation with
         spectral cut-and-replace, VST3 wrapper with Glossy Glow UI, AI agent sync, hardening.</p></div>
@@ -372,7 +403,8 @@ a{color:var(--cyan)}
       <li>Web loudness = K-weighted <b>approximation</b>; true peak = 8-phase Hann windowed-sinc <b>estimate</b> (radius 192, DC-normalised, edge max(zero-pad, reflect) — conservative at abrupt edges, not a guarantee vs arbitrary reconstruction filters). Native core meters to spec.</li>
       <li>Realtime preview limiter is a compressor approximation; export uses the real lookahead envelope.</li>
       <li>Native: Eco-mode aliasing at max drive misses its gate (Studio is default); loudness metering not yet certified; no VST3 binary yet.</li>
-      <li>“Perfect” = measured optimum against the stated objective. Your ears, loudness-matched A/B, give the final verdict.</li>
+      <li>“Perfect” = best candidate found on the loudest 8 s excerpt against the stated objective (weights disclosed above); ceiling/master are not searched. Your ears, loudness-matched A/B, give the final verdict.</li>
+      <li>This web preview has no reverb, repair or vocal-cleaner module; those are native-core only where stated.</li>
     </ul>
   </section>
 
@@ -390,7 +422,7 @@ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const db2lin=db=>Math.pow(10,db/20);
 const lin2db=v=>20*Math.log10(Math.max(v,1e-12));
 const fmt=(v,d=1)=> (v==null||!isFinite(v))?"—":v.toFixed(d);
-const sgn=(v,d=1)=> (v>=0?"+":"")+fmt(v,d);
+const sgn=(v,d=1)=> (v==null||!isFinite(v))?"—":(v>=0?"+":"")+fmt(v,d);
 function mulberry32(seed){let a=seed>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function fnv(str){let h=0x811c9dc5;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,0x01000193)}return (h>>>0).toString(16).padStart(8,"0")}
 function download(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800)}
@@ -399,19 +431,19 @@ function setStatus(id,msg){$(id).textContent=msg}
 /* ============================== parameters ============================== */
 const PARAM_DEFS=[
  {k:"trim", label:"Input trim", min:-12,max:12,step:.1,def:0,unit:"dB",hint:"Gain into the chain. The optimiser uses this to reach the loudness target."},
- {k:"monoHz",label:"Mono-maker crossover",min:20,max:250,step:1,def:120,unit:"Hz",hint:"Below this, side signal is removed: low end is mono, phase-coherent, club-safe."},
- {k:"width",label:"Stereo width (above crossover)",min:0,max:150,step:1,def:100,unit:"%",hint:"Side gain. Limited by measured mono fold-down loss in the objective."},
+ {k:"monoHz",label:"Mono-maker crossover",min:20,max:250,step:1,def:120,unit:"Hz",hint:"2nd-order side high-pass (~12 dB/oct): side below crossover is attenuated, not removed. Width gain sits after it and also scales residual low side."},
+ {k:"width",label:"Stereo width (above crossover)",min:0,max:150,step:1,def:100,unit:"%",hint:"Side gain (mid untouched). Manual width is not limited; mono fold-down loss is only penalised inside the PERFECT objective."},
  {k:"mud",label:"Mud cut · 320 Hz Q1.4",min:-6,max:3,step:.1,def:-1.8,unit:"dB",hint:"Low-mid cleanup where kick, bass and vocal body collide."},
  {k:"presence",label:"Presence · 3.8 kHz Q1.0",min:-3,max:6,step:.1,def:1.5,unit:"dB",hint:"Vocal / lead intelligibility region."},
  {k:"deharsh",label:"De-harsh · 4.8 kHz Q2 (dynamic, preview = export)",min:0,max:6,step:.1,def:2,unit:"dB max",hint:"Depth = maximum cut. Shared detector precomputes the gain curve from source + trim (pre-EQ/comp; presence/air/comp boosts unseen): stereo-linked band centred 4.8 kHz Q2 — loud 3.2–6.5 kHz content also triggers. No cut ≤ −36 dBFS equiv. sine peak, full depth ≥ −18, env 25 ms + gain smoothing 50 ms. Identical curve in preview and export."},
  {k:"air",label:"Air shelf · 10 kHz",min:-2,max:6,step:.1,def:2.2,unit:"dB",hint:"Top-end openness. Watch harshness and true peak."},
  {k:"dynEq",label:"24-band skeleton EQ amount",min:0,max:100,step:1,def:55,unit:"%",hint:"How far the solved pink-skeleton correction is applied."},
- {k:"compThr",label:"Glue threshold",min:-30,max:0,step:.5,def:-12,unit:"dB",hint:"Bus glue. Aim 1–3 dB gain reduction; the limiter should not do all the work."},
+ {k:"compThr",label:"Glue threshold",min:-30,max:0,step:.5,def:-12,unit:"dB",hint:"Bus glue, knee fixed 6 dB. Aim 1–3 dB gain reduction; the limiter should not do all the work."},
  {k:"compRatio",label:"Glue ratio",min:1.5,max:6,step:.1,def:2.5,unit:":1",hint:"Higher = more crest loss. Penalised in the objective."},
  {k:"compAtk",label:"Glue attack",min:1,max:100,step:1,def:20,unit:"ms",hint:"Slower attack preserves transients and punch."},
  {k:"compRel",label:"Glue release",min:20,max:600,step:5,def:100,unit:"ms",hint:"Too fast pumps; too slow flattens. Crest-aware in the native core."},
- {k:"sat",label:"Tanh saturation drive",min:0,max:40,step:1,def:12,unit:"%",hint:"0% = bit-identity. ADAA in native core; 4× oversampled waveshaper here."},
- {k:"ceiling",label:"Limiter ceiling",min:-3,max:-0.1,step:.1,def:-1,unit:"dBTP",hint:"Render/export: lookahead envelope + sinc true-peak re-measure loop (8-phase Hann sinc radius 192 estimator, trims to ceiling − 0.30 dB by that estimator)."},
+ {k:"sat",label:"Tanh saturation drive",min:0,max:40,step:1,def:12,unit:"%",hint:"0% = identity curve. ADAA in native core; 4× oversampled waveshaper here. Inputs beyond ±1 at the waveshaper clamp to ±1 before the limiter."},
+ {k:"ceiling",label:"Limiter ceiling (export dBTP; preview approx.)",min:-3,max:-0.1,step:.1,def:-1,unit:"dBTP",hint:"Render/export: lookahead envelope + sinc true-peak re-measure loop (trims to ceiling − 0.30 dB by that estimator). Preview is a compressor approximation and the preview can exceed this ceiling."},
  {k:"master",label:"Master volume",min:0,max:100,step:1,def:85,unit:"%",hint:"Monitor level. Does not affect export loudness."},
 ];
 const params={}; PARAM_DEFS.forEach(d=>params[d.k]=d.def);
@@ -425,6 +457,7 @@ let eqDeviation=new Array(24).fill(0);
 let decision=null;
 let faultEntries=[]; let faultSeq=0; let lastHash="00000000";
 let abMatchDb=0;
+let renderStale=false; let _metricRefreshT=0;
 
 function makeTestSignal(){
   const sr=48000, dur=8, n=sr*dur, L=new Float32Array(n), R=new Float32Array(n);
@@ -500,8 +533,12 @@ function analyze(L,R,sr,quick){
     const m=(l+r)/2;monoSq+=m*m;
     if(Math.abs(l)>=0.999||Math.abs(r)>=0.999)clip++;
   }
-  const rms=Math.sqrt(sumSq/(2*n)), monoRms=Math.sqrt(monoSq/n);
-  const corr=dot/Math.max(1e-12,Math.sqrt(sqL*sqR));
+  const rms=n?Math.sqrt(sumSq/(2*n)):0, monoRms=n?Math.sqrt(monoSq/n):0;
+  // No-source state: digital silence / empty input has no measurable
+  // loudness, peak, crest, correlation etc. Those fields are null (shown
+  // as —), never invented floor values like -240 dBFS / -120 LUFS.
+  const hasSignal=n>0&&peak>0;
+  const corr=(sqL>0&&sqR>0)?dot/Math.sqrt(sqL*sqR):null;
   const dc=Math.max(Math.abs(sumL/n),Math.abs(sumR/n));
   // true-peak estimate: 8-phase Hann windowed-sinc (qleebo-dsp.js, radius 192,
   // DC-normalised, edge max(zero-pad, reflect); cubic/radius-32 estimators
@@ -521,21 +558,23 @@ function analyze(L,R,sr,quick){
   const gate=ungated*Math.pow(10,-1); // -10 LU relative gate
   const gated=blocks.filter(b=>b>gate);
   const meanE=gated.length?gated.reduce((a,b)=>a+b,0)/gated.length:ungated;
-  const lufs=-0.691+10*Math.log10(Math.max(meanE,1e-12));
+  const lufs=(hasSignal&&meanE>0)?-0.691+10*Math.log10(meanE):null;
   // noise floor: quietest decile of 100ms windows
   const wlen=Math.floor(sr*0.1), wins=[];
   for(let s=0;s+wlen<=n;s+=wlen){let e=0;for(let i=s;i<s+wlen;i+=4)e+=L[i]*L[i]+R[i]*R[i];wins.push(Math.sqrt(e/(wlen/2)))}
   wins.sort((a,b)=>a-b);
   const noise=wins.length?wins[Math.floor(wins.length*0.05)]:0;
   const medianWin=wins.length?wins[Math.floor(wins.length/2)]:0;
-  const hasQuiet=medianWin>0&&lin2db(medianWin)-lin2db(noise)>12;
+  const noiseValid=wins.length>0;
+  const noiseDb=(noiseValid&&noise>0)?lin2db(noise):null; // digital-silence quiet windows: below measurable, not -240
+  const hasQuiet=noiseValid&&medianWin>0&&(noise===0||lin2db(medianWin)-lin2db(noise)>12);
   // spectral: averaged FFT windows, mid + side
   const N=4096, maxWin=quick?14:56;
   const hop=Math.max(N,Math.floor(n/maxWin));
   const mag=new Float64Array(N/2), sideMag=new Float64Array(N/2), midMag=new Float64Array(N/2);
   let winCount=0;
   const hann=new Float64Array(N); for(let i=0;i<N;i++)hann[i]=0.5-0.5*Math.cos(2*Math.PI*i/(N-1));
-  for(let s=0;s+N<=n;s+=hop){
+  for(let s=0;hasSignal&&s+N<=n;s+=hop){
     for(const [arr,out] of [["side",sideMag],["mid",midMag]]){
       const re=new Float64Array(N),im=new Float64Array(N);
       for(let i=0;i<N;i++){const l=L[s+i],r=R[s+i];
@@ -547,41 +586,54 @@ function analyze(L,R,sr,quick){
   }
   for(let k=0;k<N/2;k++)mag[k]=midMag[k];
   const binHz=sr/N;
-  const bandDb=BAND_CENTERS.map((c,i)=>{
-    const lo=i===0?20:Math.sqrt(BAND_CENTERS[i-1]*c), hi=i===23?20000:Math.sqrt(c*BAND_CENTERS[i+1]);
-    let e=0,cnt=0;
-    for(let k=Math.max(1,Math.floor(lo/binHz));k<Math.min(N/2,Math.ceil(hi/binHz));k++){e+=mag[k]*mag[k];cnt++}
-    return 10*Math.log10(Math.max(e/Math.max(cnt,1),1e-12));
-  });
-  // pink skeleton: fit line (dB vs log f) with slope constrained near pink, corridor deviation
-  const xs=BAND_CENTERS.map(c=>Math.log2(c/1000));
-  const mx=xs.reduce((a,b)=>a+b,0)/24, my=bandDb.reduce((a,b)=>a+b,0)/24;
-  let num=0,den=0; xs.forEach((x,i)=>{num+=(x-mx)*(bandDb[i]-my);den+=(x-mx)*(x-mx)});
-  let slope=clamp(den?num/den:-3,-6,-1.5); // adaptive, bounded: track keeps identity
-  const skeleton=xs.map(x=>my+slope*(x-mx));
-  const deviation=bandDb.map((v,i)=>v-skeleton[i]);
-  const corridorErr=Math.sqrt(deviation.reduce((a,d)=>a+Math.pow(Math.max(0,Math.abs(d)-2.5),2),0)/24);
-  // harshness 2-5k excess vs skeleton
-  const harshIdx=BAND_CENTERS.map((c,i)=>[c,i]).filter(([c])=>c>=1800&&c<=5600).map(([,i])=>i);
-  const harsh=harshIdx.reduce((a,i)=>a+deviation[i],0)/harshIdx.length;
-  // resonance: max band vs neighbours
-  let resonance=0,resFreq=0;
-  for(let i=1;i<23;i++){const d=bandDb[i]-(bandDb[i-1]+bandDb[i+1])/2;if(d>resonance){resonance=d;resFreq=BAND_CENTERS[i]}}
-  // low side energy ratio <120Hz
-  let lowSide=0,lowTot=0;
-  for(let k=1;k<N/2;k++){const f=k*binHz;if(f<130){lowSide+=sideMag[k]*sideMag[k];lowTot+=midMag[k]*midMag[k]+sideMag[k]*sideMag[k]}}
-  const lowSideRatio=lowTot>0?lowSide/lowTot:0;
-  const tilt=slope; // dB/oct fitted
+  let midEnergy=0; for(let k=0;k<N/2;k++)midEnergy+=midMag[k]*midMag[k];
+  // Spectral metrics need at least one 4096 FFT window and non-silent mid
+  // signal (antiphase-only content is invisible to the mid analysis).
+  // Otherwise they are null and deviation is neutral zero (no correction),
+  // not measured-looking zeros.
+  const spectralValid=hasSignal&&winCount>0&&midEnergy>0;
+  let bandDb=new Array(24).fill(null), skeleton=new Array(24).fill(null);
+  let deviation=new Array(24).fill(0), corridorErr=null, harsh=null;
+  let resonance=null,resFreq=null,lowSideRatio=null,tilt=null;
+  if(spectralValid){
+    bandDb=BAND_CENTERS.map((c,i)=>{
+      const lo=i===0?20:Math.sqrt(BAND_CENTERS[i-1]*c), hi=i===23?20000:Math.sqrt(c*BAND_CENTERS[i+1]);
+      let e=0,cnt=0;
+      for(let k=Math.max(1,Math.floor(lo/binHz));k<Math.min(N/2,Math.ceil(hi/binHz));k++){e+=mag[k]*mag[k];cnt++}
+      return 10*Math.log10(Math.max(e/Math.max(cnt,1),1e-12));
+    });
+    // pink skeleton: fit line (dB vs log f) with slope constrained near pink, corridor deviation
+    const xs=BAND_CENTERS.map(c=>Math.log2(c/1000));
+    const mx=xs.reduce((a,b)=>a+b,0)/24, my=bandDb.reduce((a,b)=>a+b,0)/24;
+    let num=0,den=0; xs.forEach((x,i)=>{num+=(x-mx)*(bandDb[i]-my);den+=(x-mx)*(x-mx)});
+    const slope=clamp(den?num/den:-3,-6,-1.5); // adaptive, bounded: track keeps identity
+    skeleton=xs.map(x=>my+slope*(x-mx));
+    deviation=bandDb.map((v,i)=>v-skeleton[i]);
+    corridorErr=Math.sqrt(deviation.reduce((a,d)=>a+Math.pow(Math.max(0,Math.abs(d)-2.5),2),0)/24);
+    const harshIdx=BAND_CENTERS.map((c,i)=>[c,i]).filter(([c])=>c>=1800&&c<=5600).map(([,i])=>i);
+    harsh=harshIdx.reduce((a,i)=>a+deviation[i],0)/harshIdx.length;
+    resonance=0;resFreq=BAND_CENTERS[0];
+    for(let i=1;i<23;i++){const d=bandDb[i]-(bandDb[i-1]+bandDb[i+1])/2;if(d>resonance){resonance=d;resFreq=BAND_CENTERS[i]}}
+    let lowSide=0,lowTot=0;
+    for(let k=1;k<N/2;k++){const f=k*binHz;if(f<130){lowSide+=sideMag[k]*sideMag[k];lowTot+=midMag[k]*midMag[k]+sideMag[k]*sideMag[k]}}
+    lowSideRatio=lowTot>0?lowSide/lowTot:null;
+    tilt=slope; // dB/oct fitted
+  }
   return {
-    peakDb:lin2db(peak), truePeakDb:lin2db(tp), rmsDb:lin2db(rms), lufs,
-    crestDb:lin2db(peak)-lin2db(rms), corr, dcDb:lin2db(dc),
-    monoLossDb:lin2db(monoRms)-lin2db(rms), clipPct:100*clip/n,
-    noiseDb:lin2db(noise),hasQuiet, bandDb, deviation, skeleton, corridorErr,
+    hasSignal, spectralValid, noiseValid,
+    peakDb:hasSignal?lin2db(peak):null, truePeakDb:tp>0?lin2db(tp):null,
+    rmsDb:rms>0?lin2db(rms):null, lufs,
+    crestDb:(peak>0&&rms>0)?lin2db(peak)-lin2db(rms):null, corr,
+    dcDb:dc>0?lin2db(dc):null,
+    monoLossDb:(monoRms>0&&rms>0)?lin2db(monoRms)-lin2db(rms):null,
+    clipPct:n?100*clip/n:0,
+    noiseDb,hasQuiet, bandDb, deviation, skeleton, corridorErr,
     harshDb:harsh, resonanceDb:resonance, resFreq, lowSideRatio, tiltDbOct:tilt,
   };
 }
 
-/* solve correction against summed response (Gauss-Seidel, Gaussian band overlap) */
+/* solve correction against a Gaussian band-overlap model (Gauss-Seidel;
+   approximation of the summed Q2.2 biquad response, not exact) */
 function solveCorrection(deviation){
   const target=deviation.map(d=>clamp(-d*0.75,-6,6));
   const g=new Array(24).fill(0);
@@ -877,7 +929,7 @@ function startPlayback(offset){
   src.connect(live.chain.input);
   src.connect(live.bypassGain);
   src.connect(live.invert);
-  src.onended=()=>{ if(playing&&!loopOn){playing=false;playOffset=0;$("playBtn").textContent="▶";drawWave()} };
+  src.onended=()=>{ if(playing&&!loopOn){playing=false;playOffset=0;$("playBtn").textContent="▶";resetLiveMeters();drawWave()} };
   // Start the source first, then schedule the identical de-harsh curve
   // export uses, aligned to the same t0: a scheduling failure (caught in
   // rescheduleDeharshLive, console only) must never abort playback.
@@ -897,6 +949,8 @@ function currentTime(){
 }
 function setMonitor(mode,instant){
   monitorMode=mode;
+  const sl=$("spectrumLegend");
+  if(sl)sl.textContent="live spectrum (monitored: "+(mode==="proc"?"mastered":mode==="bypass"?"original":"residual")+")";
   document.querySelectorAll("[data-mode]").forEach(b=>b.classList.toggle("on",b.dataset.mode===mode));
   if(!live||!AC)return;
   const t=AC.currentTime, tc=instant?0.001:0.03;
@@ -906,8 +960,8 @@ function setMonitor(mode,instant){
 }
 
 /* ============================== offline render + limiter ============================== */
-async function renderOffline(p,L,R,sr){
-  const len=L.length;
+async function renderOffline(p,L,R,sr,job){
+  const len=Math.max(1,Math.round(L.length*48000/sr)); // frames at render rate, not source rate
   const ctx=new OfflineAudioContext(2,len,48000);
   const chain=buildChain(ctx,p,true);
   const src=ctx.createBufferSource();
@@ -923,10 +977,10 @@ async function renderOffline(p,L,R,sr){
   src.start(0);
   const buf=await ctx.startRendering();
   const oL=new Float32Array(buf.getChannelData(0)), oR=new Float32Array(buf.getChannelData(1));
-  applyLookaheadLimiter(oL,oR,48000,p.ceiling);
+  await applyLookaheadLimiter(oL,oR,48000,p.ceiling,job);
   return {L:oL,R:oR,sr:48000};
 }
-function applyLookaheadLimiter(L,R,sr,ceilingDb){
+async function applyLookaheadLimiter(L,R,sr,ceilingDb,job){
   const ceil=db2lin(ceilingDb-0.25), n=L.length, look=Math.floor(sr*0.005); // envelope sample-peak target ceiling-0.25 dB; TP enforcement below adds its own margin
   const peak=new Float32Array(n);
   for(let i=0;i<n;i++)peak[i]=Math.max(Math.abs(L[i]),Math.abs(R[i]));
@@ -953,7 +1007,10 @@ function applyLookaheadLimiter(L,R,sr,ceilingDb){
   for(let i=0;i<n;i++){L[i]=clamp(L[i],-ceil,ceil);R[i]=clamp(R[i],-ceil,ceil)}
   // measured true-peak enforcement loop: named sinc estimator, scale, re-measure
   // (qleebo-dsp.js enforceCeiling, radius 192, 0.30 dB estimator safety margin)
-  Q.enforceCeiling(L,R,ceilingDb);
+  const enc=await Q.enforceCeilingAsync(L,R,ceilingDb,{budgetMs:12,
+    isCancelled:job?job.isCancelled:null,
+    onProgress:f=>job&&job.progress(0.8+0.2*f,"true-peak ceiling (exact sinc, chunked)")});
+  if(enc===null)throw new Error("cancelled");
 }
 function excerpt(L,R,sr,seconds){
   const want=Math.min(L.length,Math.floor(sr*seconds));
@@ -968,35 +1025,46 @@ function excerpt(L,R,sr,seconds){
 
 /* ============================== fault protocol ============================== */
 function computeFaults(a,p){
+  if(!a||!a.hasSignal)return []; // no-source state: no invented faults
   const F=[];
-  const add=(code,measured,threshold,unit,sev,conf,fix)=>F.push({code,measured,threshold,unit,delta:measured-threshold,sev,conf,fix});
+  const add=(code,measured,threshold,unit,sev,conf,fix)=>F.push({code,measured,threshold,unit,delta:measured==null?null:measured-threshold,sev,conf,fix});
   add("TP-EXCESS",a.truePeakDb,p.ceiling,"dBTP*",a.truePeakDb>p.ceiling+0.05?"high":a.truePeakDb>p.ceiling-0.3?"low":"ok",0.9,
     a.truePeakDb>p.ceiling?`Reduce the signal <b>into</b> the limiter by <b>${fmt(a.truePeakDb-p.ceiling,2)} dB</b> (input trim −${fmt(a.truePeakDb-p.ceiling,2)} dB, or let the envelope absorb exactly that much gain reduction). The ceiling itself stays at ${fmt(p.ceiling,1)} dBTP: TP_new = TP_measured − excess. Expected: TP ≤ ${fmt(p.ceiling,1)} dBTP after lookahead envelope. Cost: 5 ms latency, ~0 CPU.`:"True peak inside ceiling with headroom. No correction; guardrail stays armed.");
-  add("MONO-LOSS",a.monoLossDb,-3,"dB",a.monoLossDb<-6?"high":a.monoLossDb<-3?"med":"ok",0.95,
+  if(a.monoLossDb!=null)add("MONO-LOSS",a.monoLossDb,-3,"dB",a.monoLossDb<-6?"high":a.monoLossDb<-3?"med":"ok",0.95,
     a.monoLossDb<-3?`Mono fold-down loses <b>${fmt(-a.monoLossDb,1)} dB</b>. Raise mono-maker toward ${Math.min(250,Math.round(p.monoHz+40))} Hz and/or cut width by ${Math.round(clamp((-a.monoLossDb-3)*8,5,40))}%: width_max ≈ 100·10^(loss/20). Expected: mono loss ≥ −3 dB. Cost: none.`:"Mono fold-down healthy. Width may stay; objective still guards it.");
-  add("CREST-COLLAPSE",a.crestDb,6,"dB",a.crestDb<5?"high":a.crestDb<7?"med":"ok",0.9,
+  if(a.crestDb!=null)add("CREST-COLLAPSE",a.crestDb,6,"dB",a.crestDb<5?"high":a.crestDb<7?"med":"ok",0.9,
     a.crestDb<7?`Crest ${fmt(a.crestDb,1)} dB is low. Back glue ratio toward 2:1, raise threshold ${fmt(clamp(7-a.crestDb,1,6),1)} dB, slow attack: Δcrest ≈ ΔGR. Expected: +1–2 dB crest at equal LUFS. Cost: −0.5 LUFS, repaid by limiter.`:"Dynamics preserved. Distributed gain reduction is working.");
-  add("HARSHNESS",a.harshDb,2,"dB",a.harshDb>4?"high":a.harshDb>2?"med":"ok",0.85,
+  if(a.harshDb!=null)add("HARSHNESS",a.harshDb,2,"dB",a.harshDb>4?"high":a.harshDb>2?"med":"ok",0.85,
     a.harshDb>2?`2–5 kHz sits <b>${sgn(a.harshDb,1)} dB</b> over skeleton. Dynamic de-harsh depth = excess × 0.8 = <b>${fmt(a.harshDb*0.8,1)} dB</b> at 4.8 kHz Q2, only when energy present. Expected: harshness → corridor, presence intact. Cost: negligible.`:"Presence region inside corridor. De-harsh stays as guard only.");
-  add("RESONANCE",a.resonanceDb,4,"dB",a.resonanceDb>7?"high":a.resonanceDb>4?"med":"ok",0.8,
-    a.resonanceDb>4?`Narrow peak <b>${sgn(a.resonanceDb,1)} dB</b> near ${Math.round(a.resFreq)} Hz vs neighbours. Target residual +2.5 dB (inside threshold with margin): notch depth = −(measured−2.5)×0.8 = <b>${fmt(-(a.resonanceDb-2.5)*0.8,1)} dB</b> at that band. Expected: resonance ≈ +2.5 dB, no watery artifact (minimum-phase, static). Cost: none.`:"No dominant narrow resonance detected.");
-  add("PHASE-INCOHERENCE",a.corr,0.3,"corr",a.corr<0?"high":a.corr<0.3?"med":"ok",0.95,
-    a.corr<0.3?`L/R correlation ${fmt(a.corr,2)}. Mono-maker + width limit first; native core adds fractional-delay/allpass rotation. Expected: corr ≥ +0.3, mono loss improves with it. Cost: none here.`:"Stereo image phase-coherent.");
-  add("DC-OFFSET",a.dcDb,-60,"dBFS",a.dcDb>-40?"high":a.dcDb>-60?"low":"ok",0.99,
-    a.dcDb>-60?`DC at ${fmt(a.dcDb,1)} dBFS wastes headroom. 12 Hz high-pass already first in chain; expected DC → &lt; −80 dBFS after render. Cost: none.`:"DC negligible; 12 Hz guard in place.");
-  add("SPECTRAL-TILT",a.tiltDbOct,-3,"dB/oct",Math.abs(a.tiltDbOct+3)>2.5?"med":"ok",0.85,
-    Math.abs(a.tiltDbOct+3)>2.5?`Fitted tilt ${fmt(a.tiltDbOct,1)} dB/oct vs pink −3. Skeleton fit is slope-bounded so identity survives; correction distributed across 24 bands, max ±6 dB/band. Expected: corridor error ↓ without forcing pink. Cost: 24 biquads.`:"Tilt within adaptive corridor. Skeleton only trims deviations.");
-  add("LOWEND-MASKING",a.lowSideRatio*100,15,"% side <130Hz",a.lowSideRatio>0.35?"high":a.lowSideRatio>0.15?"med":"ok",0.9,
-    a.lowSideRatio>0.15?`<b>${fmt(a.lowSideRatio*100,0)}%</b> of sub-130 Hz energy is side signal — it cancels in mono and eats club headroom. Mono-maker at ${Math.round(p.monoHz)} Hz removes it: expected side ratio → &lt;5% below crossover, +mono punch. Cost: none.`:"Low end already mono-dominant.");
+  if(a.resonanceDb!=null)add("RESONANCE",a.resonanceDb,4,"dB",a.resonanceDb>7?"high":a.resonanceDb>4?"med":"ok",0.8,
+    a.resonanceDb>4?`Narrow peak <b>${sgn(a.resonanceDb,1)} dB</b> near ${Math.round(a.resFreq)} Hz vs neighbours. Target residual +2.5 dB (inside threshold with margin): notch depth = −(measured−2.5)×0.8 = <b>${fmt(-(a.resonanceDb-2.5)*0.8,1)} dB</b> at that band. No notch control exists on this page (skeleton EQ may partially address it; a true notch is native/manual EQ). Expected if applied: resonance ≈ +2.5 dB. Cost: none.`:"No dominant narrow resonance detected.");
+  if(a.corr!=null)add("PHASE-INCOHERENCE",a.corr,0.3,"corr",a.corr<0?"high":a.corr<0.3?"med":"ok",0.95,
+    a.corr<0.3?`L/R correlation ${fmt(a.corr,2)}. Mono-maker + width reduction first (the controls on this page); fractional-delay/allpass rotation is native-core only, not in this preview. Expected: corr ≥ +0.3, mono loss improves with it. Cost: none here.`:"Stereo image phase-coherent.");
+  add("DC-OFFSET",a.dcDb,-60,"dBFS",a.dcDb!=null&&a.dcDb>-40?"high":a.dcDb!=null&&a.dcDb>-60?"low":"ok",0.99,
+    a.dcDb!=null&&a.dcDb>-60?`DC at ${fmt(a.dcDb,1)} dBFS wastes headroom. 12 Hz high-pass is first in chain; verify DC in the post-master render — no specific post-render value is claimed here. Cost: none.`:"DC negligible or exactly zero; 12 Hz guard in place.");
+  if(a.tiltDbOct!=null)add("SPECTRAL-TILT",a.tiltDbOct,-3,"dB/oct",Math.abs(a.tiltDbOct+3)>2.5?"med":"ok",0.85,
+    Math.abs(a.tiltDbOct+3)>2.5?`Fitted tilt ${fmt(a.tiltDbOct,1)} dB/oct vs pink −3. Skeleton fit is slope-bounded so identity survives; correction distributed across 24 bands (target clamped ±6 dB, solver gains clamped ±7 dB). Expected: corridor error ↓ without forcing pink. Cost: 24 biquads.`:"Tilt within adaptive corridor. Skeleton only trims deviations.");
+  if(a.lowSideRatio!=null)add("LOWEND-MASKING",a.lowSideRatio*100,15,"% side <130Hz",a.lowSideRatio>0.35?"high":a.lowSideRatio>0.15?"med":"ok",0.9,
+    a.lowSideRatio>0.15?`<b>${fmt(a.lowSideRatio*100,0)}%</b> of sub-130 Hz energy is side signal — it cancels in mono and eats club headroom. Mono-maker at ${Math.round(p.monoHz)} Hz attenuates it ~12 dB/oct below crossover (not removal; width after the filter scales the residue): side ratio should fall, verify in the post-master render. Cost: none.`:"Low end already mono-dominant.");
   add("CLIPPING",a.clipPct,0.01,"% samples",a.clipPct>0.1?"high":a.clipPct>0.01?"med":"ok",1,
     a.clipPct>0.01?`<b>${fmt(a.clipPct,3)}%</b> of samples are over-range (≥ −0.01 dBFS, peak ${fmt(a.peakDb,2)} dBFS in float). Over-range alone does not prove flat-topped clipping, but it will clip on any fixed-point export. Nothing restores truly clipped peaks honestly; trim −${fmt(Math.max(1,a.truePeakDb-p.ceiling),1)} dB and let saturation/limiter reshape. Native: spectral inpainting for damaged regions. Cost: loudness repaid downstream.`:"No clipped samples in source.");
-  add("NOISE-FLOOR",a.noiseDb,-60,"dBFS",!a.hasQuiet?"ok":a.noiseDb>-45?"med":"ok",a.hasQuiet?0.75:0.4,
-    !a.hasQuiet?`No quiet section in this material (quietest windows ${fmt(a.noiseDb,1)} dBFS are programme, not floor) — detector not applicable, no correction. Re-check on a track with an intro/outro or pause.`
-    :a.noiseDb>-45?`Quiet-section floor ${fmt(a.noiseDb,1)} dBFS. Gentle downward expansion below −50 dBFS in native vocal cleaner; no hard gating (musical-noise rule). Expected: floor −6 dB, tails intact. Cost: low.`:"Noise floor clean.");
+  add("NOISE-FLOOR",a.noiseDb,-60,"dBFS",!a.hasQuiet?"ok":a.noiseDb!=null&&a.noiseDb>-45?"med":"ok",a.hasQuiet?0.75:0.4,
+    !a.noiseValid?`Too short for a 100 ms noise window — floor not measured, no correction.`
+    :!a.hasQuiet?`No quiet section in this material (quietest windows ${fmt(a.noiseDb,1)} dBFS are programme, not floor) — detector not applicable, no correction. Re-check on a track with an intro/outro or pause.`
+    :a.noiseDb==null?`Quiet sections are digital silence — floor below measurable, no correction.`
+    :a.noiseDb>-45?`Quiet-section floor ${fmt(a.noiseDb,1)} dBFS. Gentle downward expansion below −50 dBFS is a native vocal-cleaner feature — no expansion control exists on this page; no hard gating (musical-noise rule). Expected: floor −6 dB, tails intact. Cost: low.`:"Noise floor clean.");
   return F;
 }
-function renderFaults(a){
+function renderFaults(a,context){
   const faults=computeFaults(a,params);
+  const fc=$("faultContext"); if(fc)fc.textContent="Cards: "+(context||"source analysis")+".";
+  if(!a||!a.hasSignal){
+    $("faults").innerHTML=`<div class="fault"><div class="head"><span class="code">NO-SIGNAL</span>
+    <span class="sev low">no source</span></div>
+    <div class="fix">Digital silence or empty audio: no measurable signal, so no fault values are invented.
+    Upload or play non-silent audio, then re-analyse.</div></div>`;
+    return faults;
+  }
   $("faults").innerHTML=faults.map(f=>`
     <div class="fault"><div class="head"><span class="code">${f.code}</span>
     <span class="sev ${f.sev}">${f.sev==="ok"?"pass":f.sev}</span>
@@ -1008,8 +1076,10 @@ function renderFaults(a){
 function logFaults(faults,context){
   const now=new Date().toISOString();
   faults.forEach(f=>{
-    const entry={seq:++faultSeq,time:now,context,code:f.code,measured:+f.measured.toFixed(3),
-      threshold:f.threshold,delta:+f.delta.toFixed(3),severity:f.sev,confidence:f.conf,prev:lastHash};
+    const entry={seq:++faultSeq,time:now,context,code:f.code,
+      measured:f.measured==null?null:+f.measured.toFixed(3),
+      threshold:f.threshold,delta:f.delta==null?null:+f.delta.toFixed(3),
+      severity:f.sev,confidencePriorUncalibrated:f.conf,prev:lastHash};
     entry.hash=fnv(JSON.stringify(entry));
     lastHash=entry.hash;
     faultEntries.push(entry);
@@ -1019,20 +1089,24 @@ function logFaults(faults,context){
 
 /* ============================== UI: metrics ============================== */
 function metricHTML(a){
-  const cls=(v,good,warn)=>v===null?"":good?"good":warn?"warn":"bad";
+  const cls=(v,good,warn)=>v==null?"":good?"good":warn?"warn":"bad";
+  if(!a||!a.hasSignal){
+    const names=["Loudness LUFS*","True peak*","Sample peak","Crest factor","RMS","L/R correlation","Mono fold-down","Harshness 2–5k","Corridor error","Low side energy","Resonance","Noise floor"];
+    return names.map(k=>`<div class="metric"><div class="k">${k}</div><div class="v">— <span class="u">no signal</span></div></div>`).join("");
+  }
   const items=[
-    ["Loudness LUFS*",fmt(a.lufs,1),"approx",cls(0,Math.abs(a.lufs-(+$("targetSel").value))<1.5,Math.abs(a.lufs-(+$("targetSel").value))<3.5)],
-    ["True peak*",fmt(a.truePeakDb,2),"dBTP est.",cls(0,a.truePeakDb<=params.ceiling+0.05,a.truePeakDb<=0)],
+    ["Loudness LUFS*",fmt(a.lufs,1),"approx",cls(a.lufs,Math.abs(a.lufs-(+$("targetSel").value))<1.5,Math.abs(a.lufs-(+$("targetSel").value))<3.5)],
+    ["True peak*",fmt(a.truePeakDb,2),"dBTP est.",cls(a.truePeakDb,a.truePeakDb<=params.ceiling+0.05,a.truePeakDb<=0)],
     ["Sample peak",fmt(a.peakDb,2),"dBFS",""],
-    ["Crest factor",fmt(a.crestDb,1),"dB",cls(0,a.crestDb>=7,a.crestDb>=5)],
+    ["Crest factor",fmt(a.crestDb,1),"dB",cls(a.crestDb,a.crestDb>=7,a.crestDb>=5)],
     ["RMS",fmt(a.rmsDb,1),"dBFS",""],
-    ["L/R correlation",fmt(a.corr,2),"",cls(0,a.corr>=0.3,a.corr>=0)],
-    ["Mono fold-down",sgn(a.monoLossDb,1),"dB",cls(0,a.monoLossDb>=-3,a.monoLossDb>=-6)],
-    ["Harshness 2–5k",sgn(a.harshDb,1),"dB vs skeleton",cls(0,a.harshDb<=2,a.harshDb<=4)],
-    ["Corridor error",fmt(a.corridorErr,2),"dB RMS",cls(0,a.corridorErr<1,a.corridorErr<2)],
-    ["Low side energy",fmt(a.lowSideRatio*100,0),"% <130 Hz",cls(0,a.lowSideRatio<=0.15,a.lowSideRatio<=0.35)],
-    ["Resonance",sgn(a.resonanceDb,1),"dB @ "+Math.round(a.resFreq)+" Hz",cls(0,a.resonanceDb<=4,a.resonanceDb<=7)],
-    ["Noise floor",fmt(a.noiseDb,1),"dBFS",cls(0,a.noiseDb<=-60,a.noiseDb<=-45)],
+    ["L/R correlation",fmt(a.corr,2),"",cls(a.corr,a.corr>=0.3,a.corr>=0)],
+    ["Mono fold-down",sgn(a.monoLossDb,1),"dB",cls(a.monoLossDb,a.monoLossDb>=-3,a.monoLossDb>=-6)],
+    ["Harshness 2–5k",sgn(a.harshDb,1),a.harshDb==null?"not measured":"dB vs skeleton",cls(a.harshDb,a.harshDb<=2,a.harshDb<=4)],
+    ["Corridor error",fmt(a.corridorErr,2),"dB RMS",cls(a.corridorErr,a.corridorErr<1,a.corridorErr<2)],
+    ["Low side energy",a.lowSideRatio==null?"—":fmt(a.lowSideRatio*100,0),"% <130 Hz",cls(a.lowSideRatio,a.lowSideRatio<=0.15,a.lowSideRatio<=0.35)],
+    ["Resonance",sgn(a.resonanceDb,1),a.resFreq==null?"dB (not measured)":"dB @ "+Math.round(a.resFreq)+" Hz",cls(a.resonanceDb,a.resonanceDb<=4,a.resonanceDb<=7)],
+    ["Noise floor",fmt(a.noiseDb,1),"dBFS",cls(a.noiseDb,a.noiseDb<=-60,a.noiseDb<=-45)],
   ];
   return items.map(([k,v,u,c])=>`<div class="metric ${c}"><div class="k">${k}</div><div class="v">${v} <span class="u">${u}</span></div></div>`).join("");
 }
@@ -1046,11 +1120,11 @@ function renderCompare(){
     ["Correlation",analysis.corr,processedAnalysis.corr,2],
     ["Harshness dB",analysis.harshDb,processedAnalysis.harshDb,1],
     ["Corridor error dB",analysis.corridorErr,processedAnalysis.corridorErr,2],
-    ["Low side %",analysis.lowSideRatio*100,processedAnalysis.lowSideRatio*100,0],
+    ["Low side %",analysis.lowSideRatio==null?null:analysis.lowSideRatio*100,processedAnalysis.lowSideRatio==null?null:processedAnalysis.lowSideRatio*100,0],
   ];
   $("compareWrap").style.display="";
   $("compareTable").querySelector("tbody").innerHTML=rows.map(([k,a,b,d])=>
-    `<tr><td data-k="Measurement" style="font-family:var(--sans)">${k}</td><td data-k="Original">${fmt(a,d)}</td><td data-k="Mastered">${fmt(b,d)}</td><td data-k="Δ">${sgn(b-a,d)}</td></tr>`).join("");
+    `<tr><td data-k="Measurement" style="font-family:var(--sans)">${k}</td><td data-k="Original">${fmt(a,d)}</td><td data-k="Mastered">${fmt(b,d)}</td><td data-k="Δ">${(a==null||b==null)?"—":sgn(b-a,d)}</td></tr>`).join("");
 }
 
 /* ============================== canvases ============================== */
@@ -1110,8 +1184,14 @@ function drawEQ(){
   g.strokeStyle="#34d399";g.lineWidth=2.4;g.beginPath();
   for(let i=0;i<24;i++){const x=padL+i*bw+bw/2, yy=y(clamp(eqCorrection[i]*params.dynEq/100,-12,12)); i?g.lineTo(x,yy):g.moveTo(x,yy)}
   g.stroke(); g.lineWidth=1;
-  const maxDev=Math.max(...eqDeviation.map(Math.abs));
-  $("eqRead").textContent=`max deviation ${fmt(maxDev,1)} dB · correction range ${fmt(Math.min(...eqCorrection),1)}…${sgn(Math.max(...eqCorrection),1)} dB · amount ${params.dynEq}% · slope fit ${analysis?fmt(analysis.tiltDbOct,1):"—"} dB/oct (pink −3, bounded)`;
+  if(!analysis||!analysis.hasSignal){
+    $("eqRead").textContent="no measurable signal — deviation/correction not measured (correction 0 dB)";
+  }else if(!analysis.spectralValid){
+    $("eqRead").textContent="spectral deviation not measured (needs ≥4096 samples and non-silent mid signal) — correction 0 dB · amount "+params.dynEq+"%";
+  }else{
+    const maxDev=Math.max(...eqDeviation.map(Math.abs));
+    $("eqRead").textContent=`max deviation ${fmt(maxDev,1)} dB (mid only) · correction range ${fmt(Math.min(...eqCorrection),1)}…${sgn(Math.max(...eqCorrection),1)} dB (unscaled by amount) · amount ${params.dynEq}% · slope fit ${fmt(analysis.tiltDbOct,1)} dB/oct (pink −3, bounded)`;
+  }
 }
 function drawSpectrum(){
   const cv=$("spectrum"),{g,w,h}=fitCanvas(cv);
@@ -1137,8 +1217,46 @@ function drawSpectrum(){
     g.fillStyle="rgba(34,211,238,.14)";g.fill();
   }else{
     g.fillStyle="#63769c";g.font="12px ui-monospace,monospace";
-    g.fillText("press play — live spectrum of the processed signal",14,h/2);
+    g.fillText("press play — live spectrum of the monitored signal",14,h/2);
   }
+}
+
+/* ============================== stale-state invalidation ============================== */
+const AB_NOTE_DEFAULT="A/B original is unmatched (0 dB) until the first offline render sets the loudness-match gain shown here. Residual solos processed \u2212 original, not delay/phase-aligned and not loudness-matched, monitor only (never exported).";
+function resetLiveMeters(){
+  const mL=$("mL"),mR=$("mR"),lr=$("liveRead");
+  if(mL)mL.style.width="0%"; if(mR)mR.style.width="0%";
+  if(lr)lr.textContent="corr \u2014 \u00b7 processed glue GR \u2014 dB (not playing)";
+}
+function invalidateDecision(reason,forceClear){
+  const cand=$("candWrap");
+  const had=!!decision||(cand&&cand.style.display!=="none");
+  decision=null;
+  if(cand)cand.style.display="none";
+  const tb=$("candTable")&&$("candTable").querySelector("tbody"); if(tb)tb.innerHTML="";
+  if(forceClear)$("perfectStatus").textContent="";
+  else if(had&&reason)$("perfectStatus").textContent=reason;
+}
+function invalidateRenderState(reason,force){
+  const had=!!processedAnalysis||!!decision||abMatchDb!==0;
+  processedAnalysis=null; abMatchDb=0;
+  // Already stale-labelled and nothing fresh to invalidate: skip DOM work
+  // so slider drags stay cheap (perf). Fresh render/export clears the flag.
+  if(renderStale&&!force&&!had)return;
+  renderStale=true;
+  $("compareWrap").style.display="none";
+  const ctb=$("compareTable").querySelector("tbody"); if(ctb)ctb.innerHTML="";
+  invalidateDecision(reason?"Settings/source changed \u2014 previous candidate table and decision record no longer apply. Re-run PERFECT MIX + MASTER.":"",force);
+  $("abNote").textContent=AB_NOTE_DEFAULT;
+  $("exportStatus").textContent=reason||"";
+  const faultsEl=$("faults");
+  if(faultsEl&&faultsEl.children.length&&!faultsEl.querySelector("[data-stale]")){
+    faultsEl.insertAdjacentHTML("afterbegin",
+      '<div class="fault" data-stale="1"><div class="head"><span class="code">STALE</span>'+
+      '<span class="sev med">settings/source changed</span></div>'+
+      '<div class="fix">Cards below describe the previous analysis/settings. Re-analyse or render for current values.</div></div>');
+  }
+  if(live&&monitorMode==="bypass")applyLive(); // bypass gain back to unmatched 0 dB
 }
 
 /* ============================== controls UI ============================== */
@@ -1152,7 +1270,19 @@ function buildControls(){
     $("ctl-"+d.k).addEventListener("input",e=>{
       params[d.k]=parseFloat(e.target.value);
       syncControlLabels(); applyLive(); drawEQ();
-      processedAnalysis=null; // settings changed: compare is stale
+      // Master is monitor-only: it does not invalidate render/compare/
+      // decision/export. Every other control does.
+      if(d.k!=="master")invalidateRenderState(
+        "Settings changed \u2014 previous render, compare, A/B match and export measurement no longer apply. Render again.");
+      if(d.k==="ceiling"||d.k==="monoHz"){
+        // Metric colours / fault thresholds depend on these: refresh once
+        // after the drag settles, not on every input event (perf).
+        clearTimeout(_metricRefreshT);
+        _metricRefreshT=setTimeout(()=>{ if(analysis){
+          $("metrics").innerHTML=metricHTML(analysis);
+          renderFaults(analysis,"source analysis (thresholds updated)");
+        }},300);
+      }
     });
   });
   syncControlLabels();
@@ -1167,38 +1297,118 @@ function syncControlLabels(){
 /* ============================== source loading ============================== */
 function loadSource(src,meta){
   stopSource(); playing=false; playOffset=0; $("playBtn").textContent="▶";
-  source=src; processedAnalysis=null; decision=null;
+  source=src;
+  invalidateRenderState("",true); // clears A/B match, compare, candidates, decision, export/perfect status
+  resetLiveMeters();
   $("srcName").textContent=src.name;
   $("srcMeta").textContent=meta;
   $("tDur").textContent=fmtTime(src.dur); $("tCur").textContent="0:00.0";
   computePeaks(); drawWave();
-  runAnalysis("source-load");
+  runAnalysis("source-load").catch(err=>{if(window.qleeboLogError)qleeboLogError("analysis","source-load",err,"source loaded; press Analyse source to retry");setStatus("status","Analysis error: "+err.message)});
 }
+
+/* ===== chunked async upload/analysis (freeze fix 2026-12-15) =====
+   Heavy work yields every ~12 ms with progress + cancel. True peak for
+   analysis uses native 4x OfflineAudioContext resampling (browser
+   resampler estimator, labelled TP*); export ceiling enforcement keeps
+   the exact sinc estimator, chunked async. */
+let _jobToken=0;
+function jobProgress(label){
+  const token=++_jobToken;
+  const wrap=$("upProgWrap"),bar=$("upProgBar"),txt=$("upProgText");
+  if(wrap)wrap.style.display="block";
+  let cancelled=false;
+  const btn=$("upCancel");
+  const onCancel=()=>{cancelled=true; if(txt)txt.textContent=label+" cancelling…";};
+  if(btn)btn.onclick=onCancel;
+  return {
+    token,
+    isCancelled:()=>cancelled||token!==_jobToken,
+    progress:(f,stage)=>{
+      if(bar)bar.style.width=Math.round(Math.min(1,Math.max(0,f))*100)+"%";
+      if(txt)txt.textContent=label+" "+Math.round(Math.min(1,Math.max(0,f))*100)+"%"+(stage?" · "+stage:"")+" — UI stays responsive, Cancel anytime.";
+    },
+    done:(msg)=>{
+      if(token!==_jobToken)return;
+      if(bar)bar.style.width="100%";
+      if(txt)txt.textContent=msg||(label+" done.");
+      setTimeout(()=>{if(wrap&&token===_jobToken)wrap.style.display="none"},1200);
+    }
+  };
+}
+async function nativeTruePeakLin(L,R,sr,job){
+  /* 4x native resample in 20 s segments (bounded memory); peak of the
+     resampled signal. Falls back to chunked exact sinc on any failure. */
+  try{
+    const seg=Math.floor(sr*20); let peak=0;
+    for(let s0=0;s0<L.length;s0+=seg){
+      if(job&&job.isCancelled())return null;
+      const len=Math.min(seg,L.length-s0);
+      const ctx=new OfflineAudioContext(2,len*4,sr*4);
+      const buf=ctx.createBuffer(2,len,sr);
+      buf.copyToChannel(L.subarray(s0,s0+len),0);
+      buf.copyToChannel(R.subarray(s0,s0+len),1);
+      const src=ctx.createBufferSource(); src.buffer=buf;
+      src.connect(ctx.destination); src.start(0);
+      const out=await ctx.startRendering();
+      for(let c=0;c<2;c++){const d=out.getChannelData(c);
+        for(let i=0;i<d.length;i++){const a=Math.abs(d[i]); if(a>peak)peak=a;}}
+      if(job)job.progress(0.15+0.4*Math.min(1,(s0+len)/L.length),"true-peak 4x native resample");
+    }
+    return peak;
+  }catch(err){
+    if(window.qleeboLogError)qleeboLogError("true-peak","native-resample",err,"fallback: chunked exact sinc estimator");
+    return Q.truePeakLinAsync([L,R],{budgetMs:12,isCancelled:job?job.isCancelled:null,
+      onProgress:f=>job&&job.progress(0.15+0.4*f,"true-peak exact sinc (fallback)")});
+  }
+}
+const _analysisCache=new WeakMap();
+async function analyzeChunked(L,R,sr,quick,job){
+  const cacheKey=L; const hit=_analysisCache.get(cacheKey);
+  if(hit&&hit.R===R&&hit.sr===sr&&hit.quick===quick){if(job)job.progress(1,"analysis (cached)");return hit.result;}
+  const tpLin=await nativeTruePeakLin(L,R,sr,job);
+  if(tpLin===null)return null;
+  const result=await Q.analyzeAsync(L,R,sr,{quick,budgetMs:12,tpLin,
+    isCancelled:job?job.isCancelled:null,
+    onProgress:f=>job&&job.progress(0.55+0.45*f,"analysis")});
+  if(result)_analysisCache.set(cacheKey,{R,sr,quick,result});
+  return result;
+}
+
 function fmtTime(s){const m=Math.floor(s/60),ss=s%60;return m+":"+(ss<10?"0":"")+ss.toFixed(1)}
-function runAnalysis(context){
-  analysis=analyze(source.L,source.R,source.sr,false);
+async function runAnalysis(context){
+  const job=jobProgress("Analysing");
+  const a0=await analyzeChunked(source.L,source.R,source.sr,false,job);
+  if(!a0){job.done("Analysis cancelled — previous state kept.");return analysis;}
+  analysis=a0; job.done("Analysis done.");
   eqDeviation=analysis.deviation.slice();
   eqCorrection=solveCorrection(eqDeviation);
   $("metrics").innerHTML=metricHTML(analysis);
-  const faults=renderFaults(analysis);
+  const faults=renderFaults(analysis,"source analysis");
   logFaults(faults,context);
   drawEQ(); applyLive();
   const bad=faults.filter(f=>f.sev==="high"||f.sev==="med").length;
-  setStatus("status",`Analysed ${source.name}: ${fmt(analysis.lufs,1)} LUFS* · TP ${fmt(analysis.truePeakDb,2)} dBTP* · crest ${fmt(analysis.crestDb,1)} dB · ${bad} fault(s) need correction. Fault log hash ${lastHash}.`);
+  if(!analysis.hasSignal){
+    setStatus("status",`No measurable signal in ${source.name} (digital silence/empty) — metrics show the no-source state; no values invented.`);
+  }else{
+    setStatus("status",`Analysed ${source.name}: ${fmt(analysis.lufs,1)} LUFS* · TP ${fmt(analysis.truePeakDb,2)} dBTP* · crest ${fmt(analysis.crestDb,1)} dB · ${bad} fault(s) need correction.${analysis.spectralValid?"":" Spectral metrics not measured (too short or mid-silent)."} Fault log hash ${lastHash}.`);
+  }
   return analysis;
 }
 
 /* ============================== one-button optimiser ============================== */
 function scoreCandidate(a,p,target,baseCrest){
+  // Weights disclosed in panel 02 footnote. Null (unmeasurable) terms are
+  // penalised/skipped explicitly, never NaN.
   let s=0; const parts={};
-  parts.loud=Math.pow(a.lufs-target,2)*3;
-  parts.tp=a.truePeakDb>p.ceiling+0.05?Math.pow((a.truePeakDb-p.ceiling)*6,2):0;
-  parts.crest=Math.pow(Math.max(0,baseCrest-a.crestDb-1.5),2)*1.2;
-  parts.mono=Math.pow(Math.max(0,-3-a.monoLossDb),2)*1.5;
-  parts.harsh=Math.pow(Math.max(0,a.harshDb-1.5),2)*1.4;
-  parts.corr=Math.pow(Math.max(0,0.25-a.corr),2)*30;
-  parts.corridor=Math.pow(a.corridorErr,2)*2.2;
-  parts.lowSide=Math.pow(Math.max(0,a.lowSideRatio-0.08)*10,2)*0.8;
+  parts.loud=a.lufs==null?1e4:Math.pow(a.lufs-target,2)*3;
+  parts.tp=(a.truePeakDb!=null&&a.truePeakDb>p.ceiling+0.05)?Math.pow((a.truePeakDb-p.ceiling)*6,2):0;
+  parts.crest=(a.crestDb==null||baseCrest==null)?0:Math.pow(Math.max(0,baseCrest-a.crestDb-1.5),2)*1.2;
+  parts.mono=a.monoLossDb==null?25:Math.pow(Math.max(0,-3-a.monoLossDb),2)*1.5;
+  parts.harsh=a.harshDb==null?0:Math.pow(Math.max(0,a.harshDb-1.5),2)*1.4;
+  parts.corr=a.corr==null?0:Math.pow(Math.max(0,0.25-a.corr),2)*30;
+  parts.corridor=a.corridorErr==null?0:Math.pow(a.corridorErr,2)*2.2;
+  parts.lowSide=a.lowSideRatio==null?0:Math.pow(Math.max(0,a.lowSideRatio-0.08)*10,2)*0.8;
   Object.values(parts).forEach(v=>s+=v);
   return {score:s,parts};
 }
@@ -1210,18 +1420,22 @@ async function perfectMaster(){
   const seed=parseInt($("seedIn").value||"1337",10);
   const nCand=parseInt($("candSel").value,10);
   const rng=mulberry32(seed);
-  if(!analysis)runAnalysis("pre-master");
+  if(!analysis)await runAnalysis("pre-master");
+  if(!analysis.hasSignal||analysis.lufs==null){
+    setStatus("perfectStatus","No measurable signal/loudness (digital silence, empty, or DC-only) — PERFECT search not run; no optimum invented.");
+    btn.disabled=false; $("prog").style.display="none"; return;
+  }
   const ex=excerpt(source.L,source.R,source.sr,8);
   const baseCrest=analysis.crestDb;
   // analytic initialisation from measured faults
   const loudErr=target-analysis.lufs;
   const analytic={...params,
     trim:clamp(params.trim+loudErr*0.55,-12,12),
-    monoHz:analysis.lowSideRatio>0.15?Math.max(params.monoHz,140):params.monoHz,
-    width:analysis.monoLossDb<-3?clamp(params.width-(-analysis.monoLossDb-3)*7,40,150):params.width,
+    monoHz:(analysis.lowSideRatio!=null&&analysis.lowSideRatio>0.15)?Math.max(params.monoHz,140):params.monoHz,
+    width:(analysis.monoLossDb!=null&&analysis.monoLossDb<-3)?clamp(params.width-(-analysis.monoLossDb-3)*7,40,150):params.width,
     mud:clamp(params.mud-clamp(eqDeviation[9],-3,3)*0.4,-6,3),
-    deharsh:clamp(Math.max(params.deharsh,analysis.harshDb*0.8),0,6),
-    dynEq:clamp(params.dynEq+analysis.corridorErr*10,20,95),
+    deharsh:clamp(Math.max(params.deharsh,(analysis.harshDb||0)*0.8),0,6),
+    dynEq:clamp(params.dynEq+(analysis.corridorErr||0)*10,20,95),
     compThr:clamp(-12-loudErr*0.8,-24,-4),
   };
   const candidates=[{...params,label:"current"}];
@@ -1251,7 +1465,7 @@ async function perfectMaster(){
     await new Promise(r=>setTimeout(r,10)); // let UI paint
     const p=candidates[i];
     const rendered=await renderOffline(p,ex.L,ex.R,source.sr);
-    const a=analyze(rendered.L,rendered.R,48000,true);
+    const a=await analyzeChunked(rendered.L,rendered.R,48000,true,null);
     const {score,parts}=scoreCandidate(a,p,target,baseCrest);
     results.push({i,p,a,score,parts});
   }
@@ -1266,11 +1480,15 @@ async function perfectMaster(){
     chosenIndex:best.i,chosenLabel:best.p.label,score:+best.score.toFixed(4),
     scoreParts:Object.fromEntries(Object.entries(best.parts).map(([k,v])=>[k,+v.toFixed(4)])),
     params:Object.fromEntries(PARAM_DEFS.map(d=>[d.k,+params[d.k].toFixed(3)])),
-    measured:{lufsApprox:+best.a.lufs.toFixed(2),truePeakEstDb:+best.a.truePeakDb.toFixed(2),
-      crestDb:+best.a.crestDb.toFixed(2),monoLossDb:+best.a.monoLossDb.toFixed(2),
-      harshDb:+best.a.harshDb.toFixed(2),corridorErrDb:+best.a.corridorErr.toFixed(2),corr:+best.a.corr.toFixed(3)},
+    measured:{lufsApprox:best.a.lufs==null?null:+best.a.lufs.toFixed(2),
+      truePeakEstDb:best.a.truePeakDb==null?null:+best.a.truePeakDb.toFixed(2),
+      crestDb:best.a.crestDb==null?null:+best.a.crestDb.toFixed(2),
+      monoLossDb:best.a.monoLossDb==null?null:+best.a.monoLossDb.toFixed(2),
+      harshDb:best.a.harshDb==null?null:+best.a.harshDb.toFixed(2),
+      corridorErrDb:best.a.corridorErr==null?null:+best.a.corridorErr.toFixed(2),
+      corr:best.a.corr==null?null:+best.a.corr.toFixed(3)},
     allScores:results.map(r=>({i:r.i,label:r.p.label,score:+r.score.toFixed(3)})),
-    note:"Deterministic: same seed + same audio + same starting settings = same decision. LUFS/TP are web-preview approximations."};
+    note:"Best candidate on loudest 8s excerpt under disclosed objective; ceiling/master not searched. Deterministic for same seed + audio + starting settings + same browser WebAudio implementation. LUFS/TP are web-preview approximations."};
   // candidate table
   $("candWrap").style.display="";
   $("candTable").querySelector("tbody").innerHTML=results.map(r=>`
@@ -1280,18 +1498,27 @@ async function perfectMaster(){
     <td data-k="Mono loss">${sgn(r.a.monoLossDb,1)}</td><td data-k="Harsh">${sgn(r.a.harshDb,1)}</td>
     <td data-k="Trim/Comp/Sat">${sgn(r.p.trim,1)} / ${fmt(r.p.compThr,0)}dB ${fmt(r.p.compRatio,1)}:1 / ${Math.round(r.p.sat)}%</td></tr>`).join("");
   setStatus("perfectStatus",
-    `★ Candidate ${best.i} (${best.p.label}) wins · score ${fmt(best.score,2)} · ${fmt(best.a.lufs,1)} LUFS* (target ${target}) · TP ${fmt(best.a.truePeakDb,2)} dBTP* · crest ${fmt(best.a.crestDb,1)} dB · mono ${sgn(best.a.monoLossDb,1)} dB. Settings applied — override anything below. Rendering full track for A/B match…`);
+    `★ Candidate ${best.i} (${best.p.label}) wins · score ${fmt(best.score,2)} · ${fmt(best.a.lufs,1)} LUFS* (target ${target}) · TP ${fmt(best.a.truePeakDb,2)} dBTP* · crest ${fmt(best.a.crestDb,1)} dB · mono ${sgn(best.a.monoLossDb,1)} dB. Best on excerpt under stated objective; settings applied — override anything below. Rendering full track for A/B match…`);
   await renderFullCompare();
   btn.disabled=false;
   setTimeout(()=>{$("prog").style.display="none"},600);
 }
 async function renderFullCompare(){
-  const rendered=await renderOffline(params,source.L,source.R,source.sr);
-  processedAnalysis=analyze(rendered.L,rendered.R,48000,false);
-  abMatchDb=clamp(processedAnalysis.lufs-analysis.lufs,-12,12);
-  $("abNote").textContent=`A/B loudness-matched: original plays at ${sgn(abMatchDb,1)} dB to match mastered ${fmt(processedAnalysis.lufs,1)} LUFS*. Residual solos processed − original.`;
+  const job=jobProgress("Rendering + measuring");
+  const rendered=await renderOffline(params,source.L,source.R,source.sr,job);
+  if(!rendered){job.done("Render cancelled.");return null;}
+  processedAnalysis=await analyzeChunked(rendered.L,rendered.R,48000,false,job);
+  if(!processedAnalysis){job.done("Render measurement cancelled.");return rendered;}
+  job.done("Render measured.");
+  renderStale=false;
+  abMatchDb=(processedAnalysis.lufs!=null&&analysis.lufs!=null)
+    ?clamp(processedAnalysis.lufs-analysis.lufs,-12,12):0;
+  if(live&&monitorMode==="bypass")applyLive();
+  $("abNote").textContent=processedAnalysis.lufs==null
+    ?"Rendered output has no measurable loudness (silence) — A/B unmatched (0 dB). Residual solos processed \u2212 original, not delay/phase-aligned and not loudness-matched, monitor only."
+    :`A/B loudness-matched: original plays at ${sgn(abMatchDb,1)} dB to match mastered ${fmt(processedAnalysis.lufs,1)} LUFS*. Residual solos processed \u2212 original, not delay/phase-aligned and not loudness-matched, monitor only.`;
   renderCompare();
-  const faults=computeFaults(processedAnalysis,params);
+  const faults=renderFaults(processedAnalysis,"post-master render");
   logFaults(faults,"post-master");
   const bad=faults.filter(f=>f.sev==="high").length;
   setStatus("exportStatus",`Full render measured: ${fmt(processedAnalysis.lufs,1)} LUFS* · TP ${fmt(processedAnalysis.truePeakDb,2)} dBTP* (ceiling ${fmt(params.ceiling,1)}) · ${bad} high-severity fault(s) remain. Ready to export.`);
@@ -1306,7 +1533,7 @@ function encodeWav24(L,R,sr){
 /* ============================== events ============================== */
 $("playBtn").addEventListener("click",()=>{
   if(!source)return;
-  if(playing){playOffset=currentTime();stopSource();playing=false;$("playBtn").textContent="▶"}
+  if(playing){playOffset=currentTime();stopSource();playing=false;$("playBtn").textContent="▶";resetLiveMeters()}
   else startPlayback(playOffset>=source.dur-0.05?0:playOffset);
 });
 $("loopBtn").addEventListener("click",e=>{
@@ -1337,24 +1564,38 @@ $("wave").addEventListener("click",e=>{
 });
 $("fileIn").addEventListener("change",async e=>{
   const file=e.target.files[0]; if(!file)return;
+  const job=jobProgress("Decoding upload");
+  if(file.size>250*1048576){
+    const msg=`File is ${(file.size/1048576).toFixed(0)} MB — over the 250 MB in-tab guard. Export a shorter/lossless-trimmed WAV (split FLAC parts work) and retry; nothing was decoded.`;
+    setStatus("status",msg); job.done(msg);
+    if(window.qleeboLogError)qleeboLogError("upload-guard","file-size",new Error(msg),"decode refused before allocation; previous source kept");
+    e.target.value=""; return;
+  }
   setStatus("status",`Decoding ${file.name} (${(file.size/1048576).toFixed(1)} MB) locally…`);
+  job.progress(0.05,"decodeAudioData (browser-native)");
   try{
     const ctx=new (window.AudioContext||window.webkitAudioContext)({sampleRate:48000});
     const buf=await ctx.decodeAudioData(await file.arrayBuffer());
+    if(buf.duration>900)throw new Error("duration-guard:"+fmtTime(buf.duration));
     const L=new Float32Array(buf.getChannelData(0));
     const R=buf.numberOfChannels>1?new Float32Array(buf.getChannelData(1)):new Float32Array(L);
     loadSource({name:file.name,sr:buf.sampleRate,L,R,dur:buf.duration},
-      `${buf.numberOfChannels} channel(s) · decoded at ${buf.sampleRate} Hz · ${fmtTime(buf.duration)} · processed locally, never uploaded.`);
+      `${buf.numberOfChannels} channel(s)${buf.numberOfChannels>2?" (only L/R used, extra channels dropped)":buf.numberOfChannels===1?" (mono duplicated to stereo)":""} · decode resamples to ${buf.sampleRate} Hz · ${fmtTime(buf.duration)} · processed locally, never uploaded.`);
     ctx.close();
+    job.progress(0.15,"decoded — chunked analysis starting");
   }catch(err){
-    setStatus("status",`Could not decode that file in this browser (${err.message}). WAV/MP3 work everywhere; FLAC depends on the browser.`);
+    setStatus("status",String(err.message).startsWith("duration-guard:")
+      ? `Track is ${err.message.slice(15)} — over the 15-minute in-tab analysis guard. Trim/split and retry; previous source kept.`
+      : `Could not decode that file in this browser (${err.message}). WAV/MP3 work everywhere; FLAC depends on the browser.`);
+    job.done("Decode failed — see Error Log at page bottom.");
+    if(window.qleeboLogError)qleeboLogError("decode","upload",err,"previous source kept; try WAV/MP3");
   }
   e.target.value="";
 });
 $("testBtn").addEventListener("click",()=>{
   loadSource(makeTestSignal(),"Synthetic dance loop generated in code at 48 kHz — kick, sub bass, hats, pad, pluck. Deliberately imperfect so the fault protocol has real work to do.");
 });
-$("analyzeBtn").addEventListener("click",()=>runAnalysis("manual"));
+$("analyzeBtn").addEventListener("click",()=>runAnalysis("manual").catch(err=>{if(window.qleeboLogError)qleeboLogError("analysis","manual",err,"previous analysis kept");setStatus("status","Analysis error: "+err.message)}));
 $("renderBtn").addEventListener("click",async e=>{
   e.currentTarget.disabled=true; setStatus("exportStatus","Rendering full track offline…");
   await renderFullCompare(); e.currentTarget.disabled=false;
@@ -1365,17 +1606,32 @@ $("perfectBtn").addEventListener("click",()=>perfectMaster().catch(err=>{
 $("resetBtn").addEventListener("click",()=>{
   PARAM_DEFS.forEach(d=>params[d.k]=d.def);
   syncControlLabels();applyLive();drawEQ();
+  invalidateRenderState("Reset to spec defaults \u2014 previous render, compare, A/B match and decision no longer apply. Render again.",true);
+  if(analysis){$("metrics").innerHTML=metricHTML(analysis);
+    renderFaults(analysis,"source analysis (defaults restored)");}
   setStatus("status","Reset to spec defaults.");
 });
+$("targetSel").addEventListener("change",()=>{
+  if(analysis)$("metrics").innerHTML=metricHTML(analysis); // loudness colour vs new target
+  invalidateDecision("Loudness target changed \u2014 previous candidate table/decision no longer apply. Re-run PERFECT MIX + MASTER.");
+});
+$("seedIn").addEventListener("input",()=>invalidateDecision(
+  "Seed changed \u2014 previous candidate table/decision no longer apply. Re-run PERFECT MIX + MASTER."));
+$("candSel").addEventListener("change",()=>invalidateDecision(
+  "Candidate count changed \u2014 previous candidate table/decision no longer apply. Re-run PERFECT MIX + MASTER."));
 $("dlWav").addEventListener("click",async e=>{
   e.currentTarget.disabled=true; setStatus("exportStatus","Rendering 48 kHz master with lookahead limiter…");
   try{
-    const r=await renderOffline(params,source.L,source.R,source.sr);
-    const a=analyze(r.L,r.R,48000,true);
+    const job=jobProgress("Export render");
+    const r=await renderOffline(params,source.L,source.R,source.sr,job);
+    const a=await analyzeChunked(r.L,r.R,48000,true,job);
+    if(!a){job.done("Export cancelled.");e.currentTarget.disabled=false;return;}
+    job.done("Export ready.");
     const base=source.name.replace(/\.[^.]+$/,"").replace(/[^\w\- ]+/g,"").trim()||"qleebo";
     download(encodeWav24(r.L,r.R,48000),base+" — QLEEBO master 48k24.wav");
+    renderStale=false; // fresh export measurement: next settings change must stale-label it
     setStatus("exportStatus",`Exported 48 kHz/24-bit WAV · measured ${fmt(a.lufs,1)} LUFS* · TP ${fmt(a.truePeakDb,2)} dBTP* · ceiling ${fmt(params.ceiling,1)} dBTP by named sinc TP estimator (radius 192, −0.30 dB margin) re-measure loop.`);
-  }catch(err){setStatus("exportStatus","Export error: "+err.message)}
+  }catch(err){setStatus("exportStatus","Export error: "+err.message);if(window.qleeboLogError)qleeboLogError("export","wav",err,"no file written; source unchanged")}
   e.currentTarget.disabled=false;
 });
 $("dlLog").addEventListener("click",()=>{
@@ -1404,9 +1660,9 @@ function tick(ts){
     for(let i=0;i<bufL.length;i++){pL=Math.max(pL,Math.abs(bufL[i]));pR=Math.max(pR,Math.abs(bufR[i]));dot+=bufL[i]*bufR[i];sL+=bufL[i]*bufL[i];sR+=bufR[i]*bufR[i]}
     $("mL").style.width=clamp((lin2db(pL)+48)/48*100,0,100)+"%";
     $("mR").style.width=clamp((lin2db(pR)+48)/48*100,0,100)+"%";
-    const corr=dot/Math.max(1e-12,Math.sqrt(sL*sR));
+    const corr=(sL>0&&sR>0)?dot/Math.sqrt(sL*sR):null;
     const gr=live.chain.comp?live.chain.comp.reduction:0;
-    $("liveRead").textContent=`corr ${fmt(corr,2)} · glue GR ${fmt(gr,1)} dB · ${monitorMode==="proc"?"mastered":monitorMode==="bypass"?"original (matched)":"residual"}`;
+    $("liveRead").textContent=`corr (monitored) ${fmt(corr,2)} · processed glue GR ${fmt(gr,1)} dB · ${monitorMode==="proc"?"mastered":monitorMode==="bypass"?(abMatchDb?"original (matched)":"original (unmatched)"):"residual (unaligned)"}`;
     // De-harsh runs on the precomputed curve scheduled in startPlayback
     // (identical to export). In loop mode the curve is pre-scheduled
     // repeated over a 120 s horizon, so wraps and hidden tabs need no
@@ -1434,6 +1690,73 @@ buildControls();
 loadSource(makeTestSignal(),"Synthetic dance loop generated in code at 48 kHz — kick, sub bass, hats, pad, pluck. Deliberately imperfect: hot peaks, wide low end, harsh presence, so the fault protocol has real work to do. Upload your own track any time.");
 drawSpectrum();
 tick();
+</script>
+  <section class="card" id="errorLogPanel" aria-label="Error and correction log">
+    <div class="micro">Error / correction log · stored only in this browser · no audio content logged</div>
+    <h2>Error Log <span class="pill" id="errCount">0 entries</span></h2>
+    <p class="small mut sub">Captures page errors, upload/decode/DSP failures and freeze watchdog gaps (&gt;250 ms frame gap),
+    with timestamp, context and what recovery/fallback was used. Copy or download it and send it to Manager/RETARD if something breaks.</p>
+    <div class="btnrow row">
+      <button class="btn small" id="errCopy" type="button">Copy log</button>
+      <button class="btn small" id="errDownload" type="button">Download log</button>
+      <button class="btn small" id="errClear" type="button">Clear</button>
+      <button class="btn small" id="errTest" type="button">Log test entry</button>
+    </div>
+    <pre id="errList" style="white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto;font-size:12px;opacity:.9">No errors logged.</pre>
+  </section>
+<script>
+/* Error/correction log wiring (both pages). Pure store: QLEEBO_DSP.createErrorLog. */
+(function(){
+  var page = location.pathname.indexOf("daw")>=0 ? "daw" : "index";
+  var store=null;
+  try{ store=window.localStorage; }catch(e){ store=null; }
+  var log = window.QLEEBO_DSP && QLEEBO_DSP.createErrorLog
+    ? QLEEBO_DSP.createErrorLog({page:page, storage:store, max:200})
+    : {add:function(){},list:function(){return[]},clear:function(){},exportText:function(){return""}};
+  window.QLEEBO_ERRLOG=log;
+  function render(){
+    var list=log.list(), el=document.getElementById("errList"), c=document.getElementById("errCount");
+    if(c)c.textContent=list.length+" entries";
+    if(el)el.textContent=list.length?log.exportText():"No errors logged.";
+  }
+  window.qleeboLogError=function(kind,context,err,recovery){ log.add(kind,context,err,recovery); render(); };
+  window.addEventListener("error",function(ev){
+    log.add("window.onerror","global",ev.error||ev.message,"page kept running; see stack"); render();
+  });
+  window.addEventListener("unhandledrejection",function(ev){
+    log.add("unhandledrejection","global",ev.reason,"promise rejection contained; UI state may need retry"); render();
+  });
+  /* freeze watchdog: frame gap >250ms while visible */
+  var last=performance.now(), gaps=0;
+  function watch(ts){
+    var gap=ts-last; last=ts;
+    if(gap>250 && !document.hidden && gaps<50){
+      gaps++;
+      log.add("freeze-watchdog","frame-gap",new Error("frame gap "+Math.round(gap)+" ms"),
+        "chunked async analysis yields every ~12 ms; if repeated during upload, cancel and report this log");
+      render();
+    }
+    requestAnimationFrame(watch);
+  }
+  requestAnimationFrame(watch);
+  function dl(name,text){
+    var a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([text],{type:"text/plain"})); a.download=name; a.click();
+    setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
+  }
+  var b;
+  if(b=document.getElementById("errCopy"))b.addEventListener("click",function(){
+    var t=log.exportText()||"(empty)";
+    if(navigator.clipboard)navigator.clipboard.writeText(t).then(function(){b.textContent="Copied ✓"},function(){dl("qleebo-error-log.txt",t)});
+    else dl("qleebo-error-log.txt",t);
+  });
+  if(b=document.getElementById("errDownload"))b.addEventListener("click",function(){dl("qleebo-error-log.txt",log.exportText()||"(empty)")});
+  if(b=document.getElementById("errClear"))b.addEventListener("click",function(){log.clear();render()});
+  if(b=document.getElementById("errTest"))b.addEventListener("click",function(){
+    log.add("test","manual",new Error("test entry — error log works"),"none needed"); render();
+  });
+  render();
+})();
 </script>
 </body>
 </html>

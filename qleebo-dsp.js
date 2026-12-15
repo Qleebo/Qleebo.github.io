@@ -33,8 +33,13 @@
   root.QLEEBO_DSP = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
+  // clamp contract: bounds must satisfy a <= b (reversed bounds collapse to
+  // b); NaN propagates as NaN, it is NOT silently clamped to a bound.
   var clamp = function (v, a, b) { return Math.min(b, Math.max(a, v)); };
   var db2lin = function (db) { return Math.pow(10, db / 20); };
+  // lin2db uses |x| (negative input = magnitude dB) with a -240 dB floor at
+  // |x| <= 1e-12; the floor is a sentinel, not a measurement (silence
+  // reporting elsewhere returns null instead).
   var lin2db = function (x) { return 20 * Math.log10(Math.max(Math.abs(x), 1e-12)); };
   function sanitize(x) { return (typeof x === "number" && isFinite(x)) ? x : 0; }
   function mulberry32(seed) {
@@ -49,6 +54,10 @@
   /* ---------- FFT (radix-2, in place) ---------- */
   function fft(re, im, invert) {
     var n = re.length, i, j, len, k;
+    // Radix-2 only: refuse non-power-of-two / mismatched buffers instead of
+    // silently producing garbage (all internal callers pass powers of two).
+    if (!n || (n & (n - 1)) !== 0 || !im || im.length !== n)
+      throw new RangeError("fft: length must be a power of two, re/im equal");
     for (i = 1, j = 0; i < n; i++) {
       var bit = n >> 1;
       for (; j & bit; bit >>= 1) j ^= bit;
@@ -127,22 +136,33 @@
       TP_KERNELS.push(w); TP_L1.push(l1);
     }
   })();
-  function truePeakLin(channels) {
-    var peak = 0, ci, i;
+  /* Segment L1 norms (24 x 16 taps) for rigorous bound pruning:
+     |sum w_j x_j| <= sum_seg max|x in seg| * sum|w in seg|. Exact same
+     estimator value; intervals whose bound cannot beat the peak are
+     skipped without computing 384 taps x 7 phases. This is the fix for
+     the upload freeze: loud full tracks previously took ~1.1 s of
+     main-thread time per second of audio in this scan alone. */
+  var TP_SEG = TP_KERNELS.map(function (w) {
+    var seg = new Float64Array(24);
+    for (var j = 0; j < 2 * TP_R; j++) seg[(j / 16) | 0] += Math.abs(w[j]);
+    return seg;
+  });
+  function* tpScan(channels) {
+    var peak = 0, i;
     var chans = channels.map(function (x) {
       var clean = x, dirty = false;
-      for (i = 0; i < x.length; i++) {
-        if (!isFinite(x[i])) { dirty = true; break; }
-      }
+      for (i = 0; i < x.length; i++) if (!isFinite(x[i])) { dirty = true; break; }
       if (dirty) clean = Float64Array.from(x, sanitize);
       for (i = 0; i < clean.length; i++) { var a = Math.abs(clean[i]); if (a > peak) peak = a; }
       return clean;
     });
     if (peak === 0) return 0;
     var TP_L1_MAX = Math.max.apply(null, TP_L1);
-    chans.forEach(function (ch) {
-      var n = ch.length;
-      if (n < 2) return;
+    var total = 0; chans.forEach(function (c) { total += Math.max(0, c.length - 1); });
+    var done = 0;
+    for (var ci = 0; ci < chans.length; ci++) {
+      var ch = chans[ci], n = ch.length;
+      if (n < 2) continue;
       var block = 128, nb = Math.ceil(n / block), blockMax = new Float64Array(nb);
       for (i = 0; i < n; i++) {
         var b = (i / block) | 0, av0 = Math.abs(ch[i]);
@@ -153,17 +173,18 @@
         return ch[m < n ? m : per - m];
       };
       for (i = 0; i < n - 1; i++) {
+        if ((i & 8191) === 8191) { done += 8192; yield { done: done, total: total }; }
         var lo = i - TP_R + 1, hi = i + TP_R;
         var b0 = Math.max(0, Math.floor(lo / block)), b1 = Math.min(nb - 1, Math.floor(hi / block));
         var winMax = 0;
         for (var bb = b0; bb <= b1; bb++) if (blockMax[bb] > winMax) winMax = blockMax[bb];
-        if (TP_L1_MAX * winMax <= peak) continue; // rigorous: cannot beat peak
+        if (TP_L1_MAX * winMax <= peak) continue;
         var interior = lo >= 0 && hi < n;
-        for (var mode = 0; mode < 2; mode++) { // 0 zero-pad, 1 reflect (edges only)
+        for (var mode = 0; mode < 2; mode++) {
           if (mode === 1 && interior) continue;
-          for (var p = 0; p < 7; p++) {
-            if (TP_L1[p] * winMax <= peak) continue;
-            var w = TP_KERNELS[p], v = 0, j;
+          for (var ph = 0; ph < 7; ph++) {
+            if (TP_L1[ph] * winMax <= peak) continue;
+            var w = TP_KERNELS[ph], v = 0, j;
             if (interior) { for (j = 0; j < 2 * TP_R; j++) v += ch[lo + j] * w[j]; }
             else if (mode === 0) {
               for (j = 0; j < 2 * TP_R; j++) { var idx = lo + j; if (idx >= 0 && idx < n) v += ch[idx] * w[j]; }
@@ -174,8 +195,34 @@
           }
         }
       }
-    });
+      done = Math.min(total, done + (n - 1) % 8192 + 8192 * Math.floor((n - 1) / 8192) - 8192 * Math.floor((n - 1) / 8192));
+      yield { done: Math.min(total, done), total: total };
+    }
     return peak;
+  }
+  function truePeakLin(channels) {
+    var g = tpScan(channels), r = g.next();
+    while (!r.done) r = g.next();
+    return r.value;
+  }
+  /* Chunked async twin: identical math/order (bit-exact vs truePeakLin),
+     yields to the event loop whenever a slice exceeds budgetMs so the
+     UI never freezes. opts: {budgetMs, onProgress(frac), isCancelled()} */
+  async function truePeakLinAsync(channels, opts) {
+    opts = opts || {};
+    var budget = opts.budgetMs || 12, g = tpScan(channels), r = g.next();
+    var t0 = Date.now();
+    while (!r.done) {
+      if (opts.onProgress && r.value && r.value.total) opts.onProgress(r.value.done / r.value.total);
+      if (opts.isCancelled && opts.isCancelled()) return null;
+      if (Date.now() - t0 >= budget) {
+        await new Promise(function (res) { setTimeout(res, 0); });
+        t0 = Date.now();
+      }
+      r = g.next();
+    }
+    if (opts.onProgress) opts.onProgress(1);
+    return r.value;
   }
   function truePeakDb(channels) { return lin2db(truePeakLin(channels)); }
   /* Ceiling enforcement: measure with the named estimator above, trim to
@@ -198,6 +245,25 @@
       for (var i = 0; i < L.length; i++) { L[i] *= g; if (R) R[i] *= g; }
       gainDb += 20 * Math.log10(g); iterations++;
       tp = truePeakLin(R ? [L, R] : [L]);
+    }
+    return { tpDb: lin2db(tp), iterations: iterations, gainDb: gainDb };
+  }
+
+  async function enforceCeilingAsync(L, R, ceilingDb, opts) {
+    opts = opts || {};
+    for (var s0 = 0; s0 < L.length; s0++) {
+      if (!isFinite(L[s0])) L[s0] = 0;
+      if (R && !isFinite(R[s0])) R[s0] = 0;
+    }
+    var ceil = db2lin(ceilingDb - TP_MARGIN_DB), iterations = 0, gainDb = 0;
+    var tp = await truePeakLinAsync(R ? [L, R] : [L], opts);
+    if (tp === null) return null;
+    while (tp > ceil && iterations < 6) {
+      var g = ceil / tp * 0.9995;
+      for (var i = 0; i < L.length; i++) { L[i] *= g; if (R) R[i] *= g; }
+      gainDb += 20 * Math.log10(g); iterations++;
+      tp = await truePeakLinAsync(R ? [L, R] : [L], opts);
+      if (tp === null) return null;
     }
     return { tpDb: lin2db(tp), iterations: iterations, gainDb: gainDb };
   }
@@ -316,7 +382,8 @@
   var MODAL_RATIOS = [1, 1.5933, 2.1355, 2.2954, 2.6531, 2.9173];
   var MODAL_WEIGHTS = [1, 0.72, 0.55, 0.5, 0.42, 0.36];
   function createModalBank(opts) {
-    var sr = opts.sr, f0 = clamp((opts.f0 || 110) * Math.sqrt(opts.tension || 1), 20, 8000), t60 = clamp(opts.t60 || 0.6, 0.02, 4);
+    opts = opts || {};
+    var sr = opts.sr || 48000, f0 = clamp((opts.f0 || 110) * Math.sqrt(opts.tension || 1), 20, 8000), t60 = clamp(opts.t60 || 0.6, 0.02, 4);
     var strike = clamp(opts.strike == null ? 0.7 : opts.strike, 0, 1); // 0=centre (m>=1 modes suppressed), 1=edge
     var wet = clamp(opts.wet == null ? 0.3 : opts.wet, 0, 1), damp = opts.damping == null ? 0.7 : opts.damping;
     var modes = MODAL_RATIOS.map(function (ratio, i) {
@@ -327,30 +394,58 @@
       var wgt = MODAL_WEIGHTS[i] * (i === 0 ? 1 : strike);
       return { f: f, R: R, cos: Math.cos(theta), c: 2 * (1 - R) * Math.sin(theta) * wgt, y1: 0, y2: 0 };
     });
-    function processWet(input) {
-      var out = new Float64Array(input.length);
-      for (var i = 0; i < input.length; i++) {
+    // RT entry points: caller-owned output, zero allocation, bounded loops,
+    // state flushed |y|<1e-30 so decaying tails cannot sit in denormals.
+    // input===out aliasing is safe (dry sample read before write).
+    function processWetInto(input, out, frames) {
+      var n = Math.min(input.length, out.length, frames == null ? input.length : (isFinite(frames) ? Math.max(0, Math.floor(frames)) : 0));
+      for (var i = 0; i < n; i++) {
         var x = sanitize(input[i]), sum = 0;
         for (var m = 0; m < modes.length; m++) {
           var md = modes[m];
           var y = 2 * md.R * md.cos * md.y1 - md.R * md.R * md.y2 + md.c * x;
+          if (Math.abs(y) < 1e-30) y = 0;
           md.y2 = md.y1; md.y1 = y; sum += y;
         }
-        out[i] = wet * sum;
+        var w = wet * sum;
+        out[i] = Math.abs(w) < 1e-30 ? 0 : w;
       }
+      return n;
+    }
+    function processInto(input, out, frames) { // parallel dry + wet; wet 0 = verbatim copy
+      var n = Math.min(input.length, out.length, frames == null ? input.length : (isFinite(frames) ? Math.max(0, Math.floor(frames)) : 0));
+      if (wet === 0) { for (var j = 0; j < n; j++) out[j] = input[j]; return n; }
+      for (var i = 0; i < n; i++) {
+        var x = sanitize(input[i]), sum = 0;
+        for (var m = 0; m < modes.length; m++) {
+          var md = modes[m];
+          var y = 2 * md.R * md.cos * md.y1 - md.R * md.R * md.y2 + md.c * x;
+          if (Math.abs(y) < 1e-30) y = 0;
+          md.y2 = md.y1; md.y1 = y; sum += y;
+        }
+        var o = x + wet * sum;
+        out[i] = Math.abs(o) < 1e-30 ? 0 : o;
+      }
+      return n;
+    }
+    function processWet(input) { // non-RT convenience (allocates)
+      var out = new Float64Array(input.length);
+      processWetInto(input, out);
       return out;
     }
     return {
       modes: modes.map(function (m) { return m.f; }),
       processWet: processWet,
-      process: function (input) { // parallel dry + wet; wet 0 = bit-identity
-        if (wet === 0) return Float64Array.from(input);
-        var w = processWet(input), out = new Float64Array(input.length);
-        for (var i = 0; i < input.length; i++) out[i] = sanitize(input[i]) + w[i];
+      processWetInto: processWetInto,
+      processInto: processInto,
+      process: function (input) { // non-RT convenience (allocates); wet 0 = bit-identity
+        var out = new Float64Array(input.length);
+        processInto(input, out);
         return out;
       },
       setWet: function (v) { wet = clamp(v, 0, 1); },
-      reset: function () { modes.forEach(function (m) { m.y1 = 0; m.y2 = 0; }); }
+      getWet: function () { return wet; },
+      reset: function () { for (var i = 0; i < modes.length; i++) { modes[i].y1 = 0; modes[i].y2 = 0; } }
     };
   }
 
@@ -362,6 +457,7 @@
      oversampling and is not claimed at web rate. asymmetry = DC field offset
      (even harmonics come from asymmetry, not from symmetric tape). */
   function createJilesAtherton(opts) {
+    opts = opts || {};
     var sr = opts.sr || 48000;
     var drive = opts.drive == null ? 1 : opts.drive;
     var bias = clamp(opts.bias || 0, 0, 2), asym = clamp(opts.asymmetry || 0, -1, 1);
@@ -387,8 +483,8 @@
       var rev = cPar * langevinDeriv(x) * (Ms / aPar);
       return (irr + rev) / (1 - rev * alpha); // implicit alpha term solved
     }
-    function stepH(H) { // RK4 in H, 4 substeps
-      var sub = 4, dH = (H - hPrev) / sub, delta = dH >= 0 ? 1 : -1;
+    function stepH(H) { // RK4 in H, 4 substeps (opts.fast: 1 substep, candidate proxy declared)
+      var sub = opts.fast ? 1 : 4, dH = (H - hPrev) / sub, delta = dH >= 0 ? 1 : -1;
       for (var s = 0; s < sub; s++) {
         var Hs = hPrev + dH * s;
         var k1 = dMdH(Hs, m, delta), k2 = dMdH(Hs + dH / 2, m + k1 * dH / 2 / Ms, delta);
@@ -432,7 +528,12 @@
   /* ---------- seeded pink noise: FFT-shaped 1/f, deterministic ---------- */
   /* Deterministic noise shaping, not generative AI. Magnitude exactly
      1/sqrt(f) per bin, seeded random phase, Hermitian => real signal,
-     periodic buffer loops seamlessly. RMS normalised to 0.25. */
+     periodic buffer loops seamlessly. RMS normalised to 0.25.
+     sr is accepted for API symmetry and deliberately does not alter the
+     samples: the 1/f law is scale-free in bin index (bin k sits at
+     k*sr/N Hz, magnitude 1/sqrt(k) is proportional to 1/sqrt(f) at any
+     sr), so the same n/seed is bit-identical at every sr. Duration and
+     lowest represented frequency are set by n/sr, chosen by the caller. */
   function pinkNoise(n, seed, sr) {
     var N = nextPow2(Math.max(n, 1024));
     var re = new Float64Array(N), im = new Float64Array(N);
@@ -466,7 +567,10 @@
     return centers.map(function (fc, idx) {
       var lo = fc / Math.pow(2, 1 / 6), hi = fc * Math.pow(2, 1 / 6), e = 0;
       for (var k = Math.max(1, Math.floor(lo / binHz)); k < Math.min(N / 2, Math.ceil(hi / binHz)); k++) e += power[k];
-      return { fc: fc, db: 10 * Math.log10(Math.max(e / Math.max(frames, 1), 1e-20)) };
+      var meanE = e / Math.max(frames, 1);
+      // db floor is -200 dB (meanE <= 1e-20): a sentinel, flagged via
+      // floored=true so silence is never read as a measured -200 dB band.
+      return { fc: fc, db: 10 * Math.log10(Math.max(meanE, 1e-20)), floored: meanE <= 1e-20 };
     });
   }
   function smileyFromBandDev(dev, centers) {
@@ -547,13 +651,20 @@
 
   /* ---------- invariant tiers 0-3 gate Tier 4 (width/drive) ---------- */
   function evaluateTiers(m) {
-    var failures = [];
-    if (m.tpDb != null && m.ceilingDb != null && m.tpDb > m.ceilingDb + 0.02)
+    // Fail-closed: every field is required evidence. A missing/non-finite
+    // measurement refuses Tier4 (absent evidence is not passing evidence);
+    // e.g. silence (corr/monoLoss/pinkRms null upstream) blocks width/drive.
+    m = m || {};
+    var failures = [], fin = function (v) { return typeof v === "number" && isFinite(v); };
+    ["tpDb", "ceilingDb", "dcDb", "corr", "monoLossDb", "pinkRmsDb"].forEach(function (k) {
+      if (!fin(m[k])) failures.push("missing/non-finite measurement: " + k + " (fail-closed)");
+    });
+    if (fin(m.tpDb) && fin(m.ceilingDb) && m.tpDb > m.ceilingDb + 0.02)
       failures.push("Tier0 true-peak " + m.tpDb.toFixed(2) + " > ceiling " + m.ceilingDb.toFixed(2));
-    if (m.dcDb != null && m.dcDb > -60) failures.push("Tier0 DC " + m.dcDb.toFixed(1) + " dBFS > -60");
-    if (m.corr != null && m.corr < 0) failures.push("Tier1 correlation " + m.corr.toFixed(2) + " < 0");
-    if (m.monoLossDb != null && m.monoLossDb < -3.5) failures.push("Tier1 mono loss " + m.monoLossDb.toFixed(1) + " dB < -3.5");
-    if (m.pinkRmsDb != null && m.pinkRmsDb > 6) failures.push("Tier2 pink corridor RMS " + m.pinkRmsDb.toFixed(1) + " dB > 6 (extreme only: pink is a corridor report, never a hard gate on music)");
+    if (fin(m.dcDb) && m.dcDb > -60) failures.push("Tier0 DC " + m.dcDb.toFixed(1) + " dBFS > -60");
+    if (fin(m.corr) && m.corr < 0) failures.push("Tier1 correlation " + m.corr.toFixed(2) + " < 0");
+    if (fin(m.monoLossDb) && m.monoLossDb < -3.5) failures.push("Tier1 mono loss " + m.monoLossDb.toFixed(1) + " dB < -3.5");
+    if (fin(m.pinkRmsDb) && m.pinkRmsDb > 6) failures.push("Tier2 pink corridor RMS " + m.pinkRmsDb.toFixed(1) + " dB > 6 (extreme only: pink is a corridor report, never a hard gate on music)");
     return { tier4Allowed: failures.length === 0, failures: failures };
   }
 
@@ -579,14 +690,21 @@
      phase-continuously (boundary-value bridge + raised-cosine edge fades).
      Generated infill, labelled as such; outside the gap bit-identical.
      It cannot restore content that is not there — it fills the hole with
-     spectrally matched noise so the dropout does not click or pump. */
+     spectrally matched noise so the dropout does not click or pump.
+     sr scales the analysis geometry to fixed time constants (context
+     2048 samples, RMS window 4800, edge fade 256, all at 48 kHz), so
+     the same repair means the same durations at any rate; missing/
+     non-finite sr defaults to 48000. At exactly 48 kHz the geometry is
+     unchanged from the original sample-count version. */
   function repairGap(input, start, end, sr, seed) {
     var out = Float64Array.from(input);
     start = clamp(Math.floor(start), 0, input.length);
     end = clamp(Math.floor(end), start, input.length);
     var gap = end - start;
     if (gap <= 0) return out;
-    var ctxLen = 2048;
+    var srScale = (typeof sr === "number" && isFinite(sr) && sr > 0) ? sr / 48000 : 1;
+    var ctxLen = nextPow2(Math.max(64, Math.round(2048 * srScale)));
+    var rmsWin = Math.max(1, Math.round(4800 * srScale));
     var mag = new Float64Array(ctxLen / 2), frames = 0;
     [[start - ctxLen, start], [end, end + ctxLen]].forEach(function (seg) {
       var re = new Float64Array(ctxLen), im = new Float64Array(ctxLen);
@@ -600,8 +718,8 @@
     });
     // context RMS
     var ss = 0, cnt = 0, i2;
-    for (i2 = Math.max(0, start - 4800); i2 < start; i2++) { ss += sanitize(input[i2]) ** 2; cnt++; }
-    for (i2 = end; i2 < Math.min(input.length, end + 4800); i2++) { ss += sanitize(input[i2]) ** 2; cnt++; }
+    for (i2 = Math.max(0, start - rmsWin); i2 < start; i2++) { ss += sanitize(input[i2]) ** 2; cnt++; }
+    for (i2 = end; i2 < Math.min(input.length, end + rmsWin); i2++) { ss += sanitize(input[i2]) ** 2; cnt++; }
     var ctxRms = cnt ? Math.sqrt(ss / cnt) : 0;
     // shaped noise
     var N = nextPow2(Math.max(gap, 1024));
@@ -621,7 +739,7 @@
     var gRms = Math.sqrt(gss / gap) || 1;
     var v0 = start > 0 ? sanitize(input[start - 1]) : 0;
     var v1 = end < input.length ? sanitize(input[end]) : 0;
-    var fade = Math.min(256, Math.floor(gap / 2));
+    var fade = Math.min(Math.max(1, Math.round(256 * srScale)), Math.floor(gap / 2));
     for (i2 = 0; i2 < gap; i2++) {
       var env = 1;
       if (i2 < fade) env = 0.5 - 0.5 * Math.cos(Math.PI * i2 / fade);
@@ -661,9 +779,12 @@
     });
     return samples / sr * 1000;
   }
-  /* Deprecated aliases: this cascade is plate dispersion (HF first), not a
-     spring. True spring rising chirp needs Bilbao-Parker dispersive delay:
-     Tier2 queued, not faked. Aliases kept so old callers do not break. */
+  /* Deprecated aliases, legacy names only: springDisperser/
+     springGroupDelayMs ARE plateDisperser/plateGroupDelayMs (identical
+     function objects, plate dispersion HF-first) — NOT a spring. True
+     spring rising chirp needs Bilbao-Parker dispersive delay: Tier2
+     queued, not faked. Aliases kept so old callers do not break; new
+     code must call the plate* names. */
   var springDisperser = plateDisperser, springGroupDelayMs = plateGroupDelayMs;
   /* ---------- bounded reference matching (matchering GPL: findings only) ---------- */
   function referenceMatchProposal(currentDb, refDb, centers) {
@@ -674,9 +795,16 @@
     return { gainsDb: gainsDb, centers: centers, bounded: true, source: "bounded proposal, verify before accept" };
   }
   function verifyProposal(predicted, bounds) {
-    var reasons = [];
-    if (predicted.tpDb > bounds.ceilingDb) reasons.push("predicted TP " + predicted.tpDb.toFixed(2) + " > ceiling " + bounds.ceilingDb);
-    if (predicted.monoLossDb < bounds.monoLossFloorDb) reasons.push("predicted mono loss " + predicted.monoLossDb.toFixed(1) + " < floor " + bounds.monoLossFloorDb);
+    // Fail-closed: missing/non-finite prediction or bound refuses; an
+    // empty proposal is not an accepted proposal.
+    predicted = predicted || {}; bounds = bounds || {};
+    var reasons = [], fin = function (v) { return typeof v === "number" && isFinite(v); };
+    if (!fin(predicted.tpDb)) reasons.push("missing/non-finite predicted tpDb (fail-closed)");
+    if (!fin(predicted.monoLossDb)) reasons.push("missing/non-finite predicted monoLossDb (fail-closed)");
+    if (!fin(bounds.ceilingDb)) reasons.push("missing/non-finite bound ceilingDb (fail-closed)");
+    if (!fin(bounds.monoLossFloorDb)) reasons.push("missing/non-finite bound monoLossFloorDb (fail-closed)");
+    if (fin(predicted.tpDb) && fin(bounds.ceilingDb) && predicted.tpDb > bounds.ceilingDb) reasons.push("predicted TP " + predicted.tpDb.toFixed(2) + " > ceiling " + bounds.ceilingDb);
+    if (fin(predicted.monoLossDb) && fin(bounds.monoLossFloorDb) && predicted.monoLossDb < bounds.monoLossFloorDb) reasons.push("predicted mono loss " + predicted.monoLossDb.toFixed(1) + " < floor " + bounds.monoLossFloorDb);
     return { accept: reasons.length === 0, reasons: reasons };
   }
   /* ---------- FxNorm automix (Sony, MIT: findings) ---------- */
@@ -748,7 +876,7 @@
 
 
   /* ---------- Tier1 Phase A/B/C modules (build-order-2026-12-15) ---------- */
-  function headBumpGainDb(freq, speedIps) { // playback contour bell, cap +3 dB, label EQ-class
+  function headBumpGainDb(freq, speedIps) { // playback contour bell, max +2.5 dB at fc=60Hz@15ips (scales with speed), label EQ-class
     var fc = 60 * (speedIps || 15) / 15;
     var oct = Math.log2(freq / fc);
     return 2.5 * Math.exp(-oct * oct / (2 * 0.7 * 0.7));
@@ -957,8 +1085,10 @@
     return lin2db(p); }
   function autoAnalyse(L, R, sr, light) {
     R = R || L; var nMin = Math.min(L.length, R.length); if (nMin < L.length) L = L.slice(0, nMin); if (nMin < R.length) R = R.slice(0, nMin);
-    var mid = new Float64Array(L.length);
-    for (var i = 0; i < L.length; i++) mid[i] = (sanitize(L[i]) + sanitize(R[i])) / 2;
+    var mid = new Float64Array(L.length), midE = 0, sideE = 0;
+    for (var i = 0; i < L.length; i++) { var lv = sanitize(L[i]), rv = sanitize(R[i]);
+      mid[i] = (lv + rv) / 2; midE += mid[i] * mid[i];
+      var sd0 = (lv - rv) / 2; sideE += sd0 * sd0; }
     var pink = pinkCompliance(mid, sr);
     var bc = bandCorrelation(L, R, sr);
     var env = envelopeFollower(mid, sr, 1, 50), trans = 0;
@@ -967,14 +1097,28 @@
     var sibE = 0, totE = 0;
     bp.forEach(function (b) { var e = Math.pow(10, b.db / 10); totE += e; if (b.fc >= 4000) sibE += e; });
     return {
-      lufs: lufsIntegrated(L, R, sr), truePeakDb: samplePeakDb(L, R) <= -200 ? null : (light ? samplePeakDb(L, R) : truePeakDb([L, R])), tpEstimated: !!light,
+      lufs: lufsIntegrated(L, R, sr), truePeakDb: samplePeakDb(L, R) <= -200 ? null : (light ? samplePeakDb(L, R) : lin2db(truePeakFastLin([L, R]))), tpEstimated: true, // light=sample-peak proxy; full=fast polyphase TP (margin 1.0 dB, exact only winner/export)
       correlation: correlation(L, R), monoLossDb: monoLossDb(L, R),
+      // measured stereo width: RMS(side)/RMS(mid); null only if mid is
+      // silent (pure antiphase), never invented. Objective Tier3 term and
+      // the width-preservation oracle read exactly this number.
+      sideMidRatio: midE > 1e-20 ? Math.sqrt(sideE / midE) : null,
       crestDb: crestDb([L, R]), pinkScore: pink.score, pinkSlope: pink.slopeDbOct,
-      tiltDbPerOct: pink.slopeDbOct, bands: pink.bands && pink.bands.length ? pink.bands : bp, bandCorrelation: bc,
+      tiltDbPerOct: pink.slopeDbOct,
+      // No fallback to raw bandPowersDb here: on silence (or silent mid,
+      // e.g. pure antiphase) pinkCompliance reports bands [] and the raw
+      // powers are the -200 dB sentinel floor, not measurements; the raw
+      // entries also lack devDb, which poisoned corrective EQ with NaN.
+      bands: pink.bands && pink.bands.length ? pink.bands : [], bandCorrelation: bc,
       subCorrelation: bc && bc[0] ? bc[0].corr : null,
       transientDensity: trans / Math.max(L.length / sr, 1e-9),
       sibilanceRatio: totE > 1e-18 ? clamp(sibE / totE, 0, 1) : 0,
       stateWeights: (function () { // tonal/noisy/transient superposition model (QVTS analogy, not literal quantum)
+        // Silent mid (silence or pure antiphase): no spectral state to
+        // report. Nulls, never the flatness of the -200 dB floor reading
+        // back as noisy ~= 1. Threshold = pinkCompliance silence gate.
+        if (midE / Math.max(L.length, 1) < 1e-12)
+          return { tonal: null, noisy: null, transient: null };
         var flat = bp.length ? Math.exp(bp.reduce(function (a, b) { return a + b.db; }, 0) / bp.length / 10 * Math.LN10) /
           Math.max(totE / bp.length, 1e-20) : 0;
         var tonal = clamp(1 - flat, 0, 1), noisy = clamp(flat, 0, 1);
@@ -984,13 +1128,43 @@
       })()
     };
   }
-  function autoObjective(an, targetLufs, ceilingDb) {
+  function autoObjective(an, targetLufs, ceilingDb, ref) {
     if (an.lufs === null) return 1e6; // gated-out/silence is worst, never best
-    var o = Math.abs(an.lufs - targetLufs) * 2;
+    var o = Math.abs(an.lufs - targetLufs) * 2;                       // Tier2 loudness
     o += Math.max(0, an.truePeakDb - ceilingDb) * 100;               // Tier0
     o += Math.max(0, -(an.monoLossDb == null ? 0 : an.monoLossDb) - 3) * 2; // Tier1 mono, heavy
     o += Math.max(0, 40 - (an.pinkScore || 0)) * 0.005;              // Tier2 tilt sanity, light
     o += Math.max(0, 3 - (an.crestDb || 0)) * 0.3;                   // only crushed crest penalised
+    // Tier3 width preservation (below Tier0 ceiling / Tier1 mono / Tier2
+    // loudness lexicographically: capped at 1.0, i.e. never worth >0.5 LU
+    // of loudness or >0.5 dB of mono repair). Without it the optimiser
+    // collapsed healthy tonal width x0.225 (corr 0.714 -> 0.983 at monoLoss
+    // -0.67) because narrowing was free. Narrowing below 0.85x of the
+    // reference side/mid is penalised quadratically in octaves; the
+    // penalty fades out as Tier1 repair need grows (ref monoLoss -3 -> -6
+    // dB), so antiphase repair still wins. Expansion beyond 1.25x and
+    // fake widening of near-mono are penalised too (width only when needed).
+    if (ref && ref.sideMidRatio != null && an.sideMidRatio != null) {
+      var repairNeed = ref.monoLossDb == null ? 0 :
+        clamp((-ref.monoLossDb - 3) / 3, 0, 1);
+      // Tier1 mono must not be WORSENED for Tier2 loudness: per-channel
+      // loud dynamics on peaky wide material manufactured antiphase side
+      // (measured mono -2.00 -> -4.01, width x1.61, LUFS exact). The
+      // absolute mono term alone (2/dB past -3) was outbid by loudness;
+      // worsening past 0.25 dB costs 4/dB extra, uncapped (Tier1 > Tier2).
+      if (ref.monoLossDb != null && an.monoLossDb != null &&
+          an.monoLossDb < ref.monoLossDb - 0.25)
+        o += (ref.monoLossDb - an.monoLossDb - 0.25) * 4;
+      if (ref.sideMidRatio > 0.02) {
+        var wRatio = an.sideMidRatio / ref.sideMidRatio;
+        if (wRatio < 0.85 && ref.sideMidRatio > 0.05)
+          o += Math.min(1, Math.pow(Math.log2(0.85 / Math.max(wRatio, 1e-6)), 2) * 0.5) * (1 - repairNeed);
+        else if (wRatio > 1.25)
+          o += Math.min(0.5, Math.pow(Math.log2(wRatio / 1.25), 2) * 0.5);
+      } else if (an.sideMidRatio > 0.15) {
+        o += Math.min(0.5, (an.sideMidRatio - 0.15) * 2); // near-mono fake widening
+      }
+    }
     return o;
   }
   function translationGuard(L, R, sr, strength) {
@@ -1030,7 +1204,12 @@
     var side = new Float64Array(xL.length);
     for (i = 0; i < xL.length; i++) side[i] = (xL[i] - xR[i]) / 2;
     var sideLow = biquadRun(biquadRun(side, lpC).reverse(), lpC).reverse(); // zero-phase filtfilt: fold must not phase-shift
-    var fold = (an.subCorrelation !== null && an.subCorrelation < 0.3) ? 1 : 0.5;
+    // Mono-bass fold is need-scaled, not unconditional: the old fixed 0.5
+    // fold stripped half the sub side even when sub correlation was
+    // healthy. fold = 0 at subCorr >= 0.5, 1 at subCorr <= 0 (antiphase
+    // sub repair unchanged), linear between.
+    var fold = an.subCorrelation === null ? 0 :
+      clamp((0.5 - an.subCorrelation) / 0.5, 0, 1);
     for (i = 0; i < xL.length; i++) {
       var mid = (xL[i] + xR[i]) / 2;
       var sd = (side[i] - sideLow[i] * fold) * p.width;
@@ -1051,23 +1230,28 @@
     }
     // tape warmth (JA hysteresis, bounded mix)
     if (p.warmth > 0.01) {
-      var jaL = createJilesAtherton({ sr: sr, drive: 0.3 + p.warmth, bias: 0.5, asymmetry: 0.2 });
-      var jaR = createJilesAtherton({ sr: sr, drive: 0.3 + p.warmth, bias: 0.5, asymmetry: 0.2 });
+      var jaL = createJilesAtherton({ sr: sr, drive: 0.3 + p.warmth, bias: 0.5, asymmetry: 0.2, fast: !!p.proxy });
+      var jaR = createJilesAtherton({ sr: sr, drive: 0.3 + p.warmth, bias: 0.5, asymmetry: 0.2, fast: !!p.proxy });
       var wL = jaL.process(xL), wR = jaR.process(xR), mixAmt = p.warmth * 0.5;
       for (i = 0; i < xL.length; i++) { xL[i] += (wL[i] - xL[i]) * mixAmt; xR[i] += (wR[i] - xR[i]) * mixAmt; }
     }
     // dynamics: parallel comp + OTT lite + DET punch
     if (p.comp > 0.01) { xL = parallelComp(xL, sr, { wet: p.comp * 0.6 }); xR = parallelComp(xR, sr, { wet: p.comp * 0.6 }); }
     if (p.ott > 0.01) { xL = ottLite(xL, sr, { amount: p.ott * 0.5 }); xR = ottLite(xR, sr, { amount: p.ott * 0.5 }); }
-    if (p.punch > 0.01) { xL = transientShaper(xL, sr, { attackDb: p.punch * 4, sustainDb: -p.punch }); xR = transientShaper(xR, sr, { attackDb: p.punch * 4, sustainDb: -p.punch }); }
+    if (Math.abs(p.punch) > 0.01) { xL = transientShaper(xL, sr, { attackDb: p.punch * 4, sustainDb: -p.punch }); xR = transientShaper(xR, sr, { attackDb: p.punch * 4, sustainDb: -p.punch }); } // negative punch = attack taming (loud candidate D)
     // space: modal membrane send (collision-aware amount set by caller)
     if (p.space > 0.01) {
       var mbL = createModalBank({ sr: sr, f0: 110, t60: 1.2, wet: p.space * 0.25, strike: 0.5 });
       var mbR = createModalBank({ sr: sr, f0: 110, t60: 1.2, wet: p.space * 0.25, strike: 0.5 });
       xL = mbL.process(xL); xR = mbR.process(xR);
     }
-    // translation guard Tier1 after width/M/S/reverb, before clipper
-    if (p.translation > 0) { var tg = translationGuard(xL, xR, sr, p.translation * (an.monoLossDb !== null && an.monoLossDb < -3 ? 1 : 0.3));
+    // translation guard Tier1 after width/M/S/reverb, before clipper.
+    // Need-scaled by measured mono loss: 0 when monoLoss >= -2 dB (healthy
+    // width untouched; the old unconditional 0.3 stripped 30% of low side
+    // amplitude on healthy material), 1 when monoLoss <= -4 dB.
+    if (p.translation > 0 || p.translationForce > 0) { var tg = translationGuard(xL, xR, sr,
+        clamp(Math.max(p.translation * clamp((-(an.monoLossDb || 0) - 2) / 2, 0, 1),
+          p.translationForce || 0), 0, 1)); // translationForce: candidate-declared full guard (loud-wide)
       xL = tg[0]; xR = tg[1]; }
     // clipper before limiter (drive bounded)
     if (p.driveDb > 0.01) for (i = 0; i < xL.length; i++) {
@@ -1085,8 +1269,8 @@
           evidence: { value: before.lufs, bound: -70, margin: before.lufs === null ? null : before.lufs + 70,
             firstFailure: null, seed: opts.seed == null ? 1337 : opts.seed, spectrum: [],
             metamorphic: "identity probe", coverage: "full-signal", sensitivity: "not measured", taxonomy: "bypass" } }],
-        params: {}, objective: autoObjective(before, opts.targetLufs == null ? -14 : opts.targetLufs, opts.ceilingDb == null ? -1 : opts.ceilingDb),
-        baselineObjective: autoObjective(before, opts.targetLufs == null ? -14 : opts.targetLufs, opts.ceilingDb == null ? -1 : opts.ceilingDb), trimDb: 0 };
+        params: {}, objective: autoObjective(before, opts.targetLufs == null ? -14 : opts.targetLufs, opts.ceilingDb == null ? -1 : opts.ceilingDb, before),
+        baselineObjective: autoObjective(before, opts.targetLufs == null ? -14 : opts.targetLufs, opts.ceilingDb == null ? -1 : opts.ceilingDb, before), trimDb: 0 };
     }
     var preset = AUTO_TARGETS[opts.preset] || null;
     var targetLufs = (opts.targetLufs == null || !isFinite(opts.targetLufs)) ? (preset ? preset.lufs : -14) : opts.targetLufs;
@@ -1100,8 +1284,81 @@
       driveDb: 0, ceilingDb: ceilingDb, translation: strength
     };
     var rng = mulberry32(opts.seed == null ? 1337 : opts.seed);
+    // Strength semantics: gain aims at the strength-scaled effective target,
+    // so candidates are SCORED against that same target (previously the full
+    // target, which made partial-strength selection chase full loudness and
+    // undershoot the effective target on ceiling-limited signals).
+    var effTarget = before.lufs + (targetLufs - before.lufs) * strength;
     var candidates = [{ raw: true, eqAmt: 0, air: 0, warmth: 0, punch: 0, space: 0, width: 1, deess: 0, comp: 0, ott: 0, driveDb: 0, ceilingDb: ceilingDb }, base];
-    for (var c = 0; c < 6; c++) candidates.push({
+    // Structured need-gated candidates (deterministic, inside the existing
+    // declared parameter bounds comp/ott<=1, drive<=2dB): random-only search
+    // left Tier1 mono unrepaired for HF-antiphase (width range 0.85..1.15
+    // cannot fix it, translation guard is <1.3kHz only) and made peaky
+    // loudness seed-luck (objective spread 5.7..10.2 across seeds).
+    function variant(over) { var v = {}; for (var k in base) v[k] = base[k];
+      for (var k2 in over) v[k2] = over[k2]; return v; }
+    candidates.push(variant({ comp: 0, ott: 0, driveDb: 0, punch: 0,
+      eqAmt: 0.5 * strength })); // gentle / minimum-change
+    if (before.sideMidRatio !== null && before.sideMidRatio > 0.1)
+      // width-preserving: width exactly 1 and translation guard OFF, so a
+      // candidate exists that cannot strip low side; the Tier3 objective
+      // term can then actually select preservation instead of raw. On
+      // antiphase material it loses to mono-safe via the Tier1 mono term.
+      candidates.push(variant({ width: 1, translation: 0,
+        eqAmt: 0.5 * strength, comp: 0.25 * strength, ott: 0.2 * strength,
+        punch: 0, space: 0, warmth: 0, driveDb: 0 }));
+    if (before.monoLossDb !== null && before.monoLossDb < -3)
+      // mono-safe: pure Tier1 repair (full-band side reduction only).
+      // Corrective EQ/dynamics must be OFF here: measured, pink-deviation
+      // EQ re-boosts the antiphase band and cancels the width repair, so
+      // the raw candidate kept winning with mono loss unrepaired.
+      candidates.push(variant({ width: clamp(1 - 0.65 * strength, 0.35, 1),
+        eqAmt: 0, comp: 0, ott: 0, deess: 0, air: 0, warmth: 0, punch: 0,
+        space: 0, driveDb: 0 }));
+    if (before.monoLossDb !== null && before.monoLossDb < -3 && before.monoLossDb > -4.5)
+      // mono-safe-lite: moderate repair band only. Full guard overshoots
+      // here (measured side/mid x0.056, mono -4.09 -> -0.02 when >-3 was
+      // enough); width 0.65 with translation OFF is the minimum-change
+      // repair the Tier3 term can select. Excluded when monoLoss <= -4.5
+      // so severe antiphase (HF -5.12 -> -1.06) keeps the full repair.
+      candidates.push(variant({ width: clamp(1 - 0.35 * strength, 0.65, 1),
+        translation: 0, eqAmt: 0, comp: 0, ott: 0, deess: 0, air: 0,
+        warmth: 0, punch: 0, space: 0, driveDb: 0 }));
+    if ((before.crestDb || 0) > 12 || (before.truePeakDb - before.lufs) > 14) {
+      // loud A: crest reduction at declared bounds, full corrective EQ
+      // (measured: EQ amount is the dominant loudness dimension on peaky
+      // material, boosting body bands relative to transient peaks).
+      candidates.push(variant({ comp: strength, ott: strength,
+        driveDb: 2 * strength, punch: 0, space: 0, warmth: 0,
+        eqAmt: strength }));
+      // loud B: moderate dynamics + full EQ (less OTT/drive distortion
+      // risk; measured better than max-dynamics on sparse-transient case).
+      // On wide material B becomes loud-wide instead: max dynamics for
+      // loudness, width 0.85 pre-dynamics and the translation guard forced
+      // half post-dynamics (full force collapsed ratio to x0.06), because per-channel loud dynamics manufacture
+      // antiphase side (measured mono -2.00 -> -4.01, width x1.61) and
+      // the before-mono need estimate cannot see it coming.
+      if (before.sideMidRatio !== null && before.sideMidRatio > 0.1)
+        candidates.push(variant({ comp: strength, ott: strength,
+          driveDb: 2 * strength, punch: 0, space: 0, warmth: 0,
+          eqAmt: strength, width: clamp(1 - 0.15 * strength, 0.85, 1),
+          translationForce: 0.5 * strength }));
+      else
+        candidates.push(variant({ comp: 0.7 * strength, ott: 0.3 * strength,
+          driveDb: 0.8 * strength, punch: 0.15 * strength, space: 0,
+          warmth: 0, eqAmt: strength }));
+      // loud C: clipper-only. Measured (worker probe): parallelComp/OTT
+      // WORSEN TP-LUFS by +2.5..+4.0 dB on sparse-transient material
+      // (+12 dB wet makeup, onsets pass), so bundling them into every loud
+      // candidate made raw/gentle win; clipper alone improves it.
+      candidates.push(variant({ comp: 0, ott: 0, driveDb: 2 * strength,
+        punch: 0, space: 0, warmth: 0, eqAmt: 0 }));
+      // loud D: negative punch (attack taming + sustain lift), measured
+      // TP-LUFS improvement -3.97 dB on kick+bed where comp/OTT worsened it.
+      candidates.push(variant({ comp: 0, ott: 0, driveDb: 2 * strength,
+        punch: -strength, space: 0, warmth: 0, eqAmt: strength }));
+    }
+    for (var c = candidates.length; c < 8; c++) candidates.push({
       eqAmt: strength * (0.5 + rng() * 0.5), air: clamp(base.air + (rng() - 0.5) * 0.4 * strength, 0, 1),
       warmth: clamp(base.warmth + (rng() - 0.5) * 0.4 * strength, 0, 1), punch: clamp(base.punch + (rng() - 0.5) * 0.4 * strength, 0, 1),
       space: clamp(base.space + (rng() - 0.5) * 0.3 * strength, 0, 1), width: clamp(1 + (rng() - 0.5) * 0.3 * strength, 0.7, 1.3),
@@ -1109,21 +1366,58 @@
       ott: clamp(base.ott + (rng() - 0.5) * 0.4 * strength, 0, 1),
       driveDb: rng() * 2 * strength, ceilingDb: ceilingDb, translation: strength });
     var best = null, baselineObjective = null;
+    /* Duration-capped candidates (declared): search runs on the loudest
+       8 s excerpt when the track is longer; winner is re-rendered on the
+       full signal with exact ceiling enforcement. Objective/baseline are
+       excerpt objectives in that case, labelled in the optimiser move. */
+    var capN = Math.floor(sr * 8), cL = L, cR = R, capped = false;
+    if (L.length > capN) {
+      capped = true;
+      var win = Math.floor(sr * 0.5), bestS = 0, bestE = -1;
+      for (var s0 = 0; s0 + capN <= L.length; s0 += win) {
+        var ee = 0; for (var ii2 = s0; ii2 < s0 + capN; ii2 += 16) ee += L[ii2] * L[ii2] + R[ii2] * R[ii2];
+        if (ee > bestE) { bestE = ee; bestS = s0; }
+      }
+      cL = L.slice(bestS, bestS + capN); cR = R.slice(bestS, bestS + capN);
+    }
     candidates.forEach(function (p, idx) {
-      var out = autoChain(L, R, sr, p, before);
+      p.proxy = capped || L.length > sr * 4; // candidate proxy chain declared; winner exact
+      var out = autoChain(cL, cR, sr, p, before);
       // gain to target (full-signal LUFS), then ceiling enforcement
       var an1 = autoAnalyse(out[0], out[1], sr, true);
-      var effTarget = before.lufs + (targetLufs - before.lufs) * strength;
       var gDb = an1.lufs === null ? 0 : clamp(effTarget - an1.lufs, -48, 48);
       var g = db2lin(gDb);
       for (var i = 0; i < out[0].length; i++) { out[0][i] *= g; out[1][i] *= g; }
-      var ceil = enforceCeiling(out[0], out[1], ceilingDb);
+      // Candidate scoring: sample-peak proxy analysis (light) + fast
+      // polyphase TP ceiling trim with 1.0 dB margin. Exact radius-192
+      // enforcement runs once on the winner below (declared).
+      var ceil = (function () {
+        var tpF = truePeakFastLin([out[0], out[1]]);
+        var ceilLin = db2lin(ceilingDb - FAST_TP_MARGIN_DB), gd = 0;
+        if (tpF > ceilLin) { var gg = ceilLin / tpF; gd = 20 * Math.log10(gg);
+          for (var ii = 0; ii < out[0].length; ii++) { out[0][ii] *= gg; out[1][ii] *= gg; } }
+        return { gainDb: gd };
+      })();
       var an2 = autoAnalyse(out[0], out[1], sr, true);
-      var obj = autoObjective(an2, targetLufs, ceilingDb);
+      var obj = autoObjective(an2, effTarget, ceilingDb, before); // Tier3 width vs reference
       if (!best || obj < best.objective) best = { out: out, params: p, objective: obj, after: an2, gainDb: gDb, ceilGainDb: ceil.gainDb, idx: idx };
       if (idx === 0) baselineObjective = obj;
     });
-    var p = best.params; best.after = autoAnalyse(best.out[0], best.out[1], sr); var after = best.after;
+    var p = best.params;
+    if (capped) { // winner re-rendered full-signal, gain re-aimed, exact ceiling
+      p.proxy = false;
+      var fullOut = autoChain(L, R, sr, p, before);
+      var fan = autoAnalyse(fullOut[0], fullOut[1], sr, true);
+      var fgDb = fan.lufs === null ? 0 : clamp(effTarget - fan.lufs, -48, 48);
+      var fg = db2lin(fgDb);
+      for (var fi = 0; fi < fullOut[0].length; fi++) { fullOut[0][fi] *= fg; fullOut[1][fi] *= fg; }
+      best.out = fullOut; best.gainDb = fgDb; best.ceilGainDb = 0;
+    }
+    var winCeil = enforceCeiling(best.out[0], best.out[1], ceilingDb); // exact radius-192, winner only
+    best.ceilGainDb += winCeil.gainDb;
+    best.after = autoAnalyse(best.out[0], best.out[1], sr);
+    best.after.truePeakDb = winCeil.tpDb; best.after.tpEstimated = false; // exact winner TP
+    var after = best.after;
     var moves = [
       { stage: "analyse", delta: before.lufs, reason: "LUFS " + before.lufs.toFixed(2) + " TP " + before.truePeakDb.toFixed(2) + " corr " + (before.correlation || 0).toFixed(3) + " pink " + Math.round(before.pinkScore) },
       { stage: "corrective-eq", delta: p.eqAmt, reason: "pink-deviation EQ capped +-4dB, amount " + p.eqAmt.toFixed(2) },
@@ -1134,7 +1428,7 @@
       { stage: "clipper-limiter", delta: best.ceilGainDb, reason: "drive " + p.driveDb.toFixed(2) + "dB then ceiling " + ceilingDb + " dBTP, trim " + best.ceilGainDb.toFixed(2) + "dB" },
       { stage: "loudness-target", delta: after.lufs - before.lufs, reason: "gain " + best.gainDb.toFixed(2) + "dB toward " + targetLufs + " LUFS, reached " + after.lufs.toFixed(2) },
       { stage: "polarity-hp-air-width-space", delta: p.width, reason: "polarity flip " + (before.correlation < -0.8 ? "engaged" : "not engaged") + ", 18Hz HP, air " + p.air.toFixed(2) + ", width " + p.width.toFixed(2) + ", space " + p.space.toFixed(2) },
-      { stage: "optimiser", delta: baselineObjective - best.objective, reason: "seeded full-signal search vs raw+gain+ceiling baseline, candidate " + (best.idx + 1) + "/8, objective " + best.objective.toFixed(3) + " vs baseline " + baselineObjective.toFixed(3) }
+      { stage: "optimiser", delta: baselineObjective - best.objective, reason: "seeded search on " + (capped ? "loudest 8s excerpt (duration-capped, winner re-rendered full)" : "full signal") + " (raw+base+gentle+need-gated mono/loud/width-preserving+random) vs raw+gain+ceiling baseline, candidate " + (best.idx + 1) + "/8, objective " + best.objective.toFixed(3) + " vs baseline " + baselineObjective.toFixed(3) + ", scored vs effective target " + effTarget.toFixed(2) + " LUFS (strength " + strength + "), Tier3 width side/mid " + (before.sideMidRatio == null ? "n/a" : before.sideMidRatio.toFixed(3)) + " -> " + (after.sideMidRatio == null ? "n/a" : after.sideMidRatio.toFixed(3)) }
     ];
     moves.forEach(function (m) { m.evidence = { value: m.delta, bound: ceilingDb,
       margin: ceilingDb - after.truePeakDb, firstFailure: null, seed: opts.seed == null ? 1337 : opts.seed,
@@ -1150,10 +1444,18 @@
       params: p, objective: best.objective, baselineObjective: baselineObjective,
       trimDb: before.lufs - after.lufs };
   }
-  function spectralDuck(masker, priority, sr, depthDb) {
-    // STFT duck masker bins where priority dominates same bin (collision)
+  function spectralDuck(masker0, priority0, sr, depthDb) {
+    // STFT duck masker bins where priority dominates same bin (collision).
+    // Zero-pad by N on both sides and crop after: without padding the WOLA
+    // norm sum(win^2) -> 0 at the first/last samples and non-uniform bin
+    // modification blows up there (measured pre-master TP +17..+35 dB,
+    // edge clicks 23.5 dB above programme, mix LUFS 14.6 dB short).
     var N = 2048, hop = 512, win = new Float64Array(N), i, k;
     for (i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
+    var origLen = masker0.length;
+    var masker = new Float64Array(origLen + 2 * N), priority = new Float64Array(origLen + 2 * N);
+    for (i = 0; i < origLen; i++) { masker[N + i] = sanitize(masker0[i]);
+      priority[N + i] = sanitize(priority0[i]); }
     var out = new Float64Array(masker.length), norm = new Float64Array(masker.length);
     var duckEnergy = 0, totalEnergy = 0;
     for (var s = 0; s + N <= masker.length; s += hop) {
@@ -1169,8 +1471,14 @@
       fft(mr, mi, true);
       for (i = 0; i < N; i++) { out[s + i] += mr[i] * win[i]; norm[s + i] += win[i] * win[i]; }
     }
-    for (i = 0; i < out.length; i++) out[i] = norm[i] > 1e-9 ? out[i] / norm[i] : sanitize(masker[i]);
-    return { out: out, reductionDb: totalEnergy > 0 ? -10 * Math.log10(Math.max(1 - duckEnergy / totalEnergy, 1e-9)) : 0 };
+    // norm floor relative to interior COLA level: never divide by a
+    // near-zero norm (dry fallback), even in the padded region.
+    var normMax = 0; for (i = 0; i < norm.length; i++) if (norm[i] > normMax) normMax = norm[i];
+    var cropped = new Float64Array(origLen);
+    for (i = 0; i < origLen; i++) { var j = N + i;
+      cropped[i] = norm[j] > 0.25 * normMax ? out[j] / norm[j] : sanitize(masker[j]); }
+    return { out: cropped, duckEnergy: duckEnergy, totalEnergy: totalEnergy,
+      reductionDb: totalEnergy > 0 ? -10 * Math.log10(Math.max(1 - duckEnergy / totalEnergy, 1e-9)) : 0 };
   }
   function autoMixStems(stems, sr, opts) {
     opts = opts || {};
@@ -1208,23 +1516,62 @@
     var moves = [], stemGainsDb = {}, maskingReductionDb = 0;
     var n = Math.max.apply(null, stems.map(function (s) { return s.L.length; }));
     var mixL = new Float64Array(n), mixR = new Float64Array(n);
-    // FxNorm-style levels: equalise stem loudness toward priority-weighted target
-    stems.forEach(function (st) {
+    // FxNorm-style levels, guard ordering: (1) per-stem gain toward the
+    // priority-weighted target, boost capped +12 dB (quiet-stem noise is
+    // never amplified past that); (2) relative priority enforcement: a
+    // lower-priority stem still sitting above its allowed post-gain level
+    // (top post-gain minus priority gap x 0.8 dB) is attenuated further
+    // (cap 24 dB extra, strength-scaled) instead of boosting the priority
+    // stem -- previously a -42 LUFS priority vocal ended 11 dB BELOW a
+    // loud synth; (3) collision ducking against the GAINED priority stem
+    // (previously pre-gain levels, so ducking vanished exactly when the
+    // priority stem was quiet). Masking aggregate is energy-weighted over
+    // all ducked stems/channels, not the max.
+    var prepared = stems.map(function (st) {
       var an = autoAnalyse(st.L, st.R || st.L, sr);
       var want = -20 + (st.priority || 0) * 0.8;
       var gDb = (an.lufs === null || an.lufs < -60) ? 0 : clamp(want - an.lufs, -12, 12) * mixStrength; // per-stem gate
-      stemGainsDb[st.name] = gDb;
-      moves.push({ stage: "fxnorm-level:" + st.name, delta: gDb, reason: "stem LUFS " + (an.lufs === null ? "silence" : an.lufs.toFixed(2)) + " -> priority target " + want.toFixed(1) });
-      var sL = Float64Array.from(st.L), sR = Float64Array.from(st.R || st.L);
-      if (st !== top) {
-        var dL = spectralDuck(sL, top.L, sr, 6 * mixStrength), dR = spectralDuck(sR, top.R || top.L, sr, 6 * mixStrength);
-        sL = dL.out; sR = dR.out;
-        maskingReductionDb = Math.max(maskingReductionDb, (dL.reductionDb + dR.reductionDb) / 2);
-        moves.push({ stage: "collision-duck:" + st.name, delta: -dL.reductionDb, reason: "masker energy removed in colliding bins under priority stem " + top.name + " (energy metric, not audibility)" });
-      }
-      var g = db2lin(gDb);
-      for (var i = 0; i < n; i++) { mixL[i] += sanitize(sL[i]) * g; mixR[i] += sanitize(sR[i]) * g; }
+      return { st: st, an: an, want: want, gDb: gDb,
+        post: an.lufs === null ? null : an.lufs + gDb, extraDb: 0 };
     });
+    var topPrep = null;
+    prepared.forEach(function (pr) { if (pr.st === top) topPrep = pr; });
+    if (topPrep && topPrep.post !== null && topPrep.an.lufs >= -60) {
+      prepared.forEach(function (pr) {
+        if (pr.st === top || pr.post === null) return;
+        var allowed = topPrep.post - Math.max(0, (top.priority || 0) - (pr.st.priority || 0)) * 0.8;
+        var excess = pr.post - allowed;
+        if (excess > 0) { pr.extraDb = -Math.min(excess, 24) * mixStrength;
+          pr.gDb += pr.extraDb; pr.post += pr.extraDb; }
+      });
+    }
+    prepared.forEach(function (pr) {
+      var g = db2lin(pr.gDb);
+      pr.gL = new Float64Array(n); pr.gR = new Float64Array(n);
+      for (var i = 0; i < n; i++) { pr.gL[i] = sanitize(pr.st.L[i]) * g;
+        pr.gR[i] = sanitize((pr.st.R || pr.st.L)[i]) * g; }
+      stemGainsDb[pr.st.name] = pr.gDb;
+      moves.push({ stage: "fxnorm-level:" + pr.st.name, delta: pr.gDb,
+        reason: "stem LUFS " + (pr.an.lufs === null ? "silence" : pr.an.lufs.toFixed(2)) +
+          " -> priority target " + pr.want.toFixed(1) +
+          (pr.extraDb ? "; relative priority attenuation " + pr.extraDb.toFixed(2) +
+            " dB (masker pulled down, quiet priority stem not boosted past +12)" : "") });
+    });
+    var duckEnergyTot = 0, duckTotalTot = 0;
+    prepared.forEach(function (pr) {
+      var sL = pr.gL, sR = pr.gR;
+      if (pr.st !== top) {
+        var dL = spectralDuck(sL, topPrep.gL, sr, 6 * mixStrength),
+            dR = spectralDuck(sR, topPrep.gR, sr, 6 * mixStrength);
+        sL = dL.out; sR = dR.out;
+        duckEnergyTot += dL.duckEnergy + dR.duckEnergy;
+        duckTotalTot += dL.totalEnergy + dR.totalEnergy;
+        moves.push({ stage: "collision-duck:" + pr.st.name, delta: -dL.reductionDb, reason: "masker energy removed in colliding bins under gained priority stem " + top.name + " (energy metric, not audibility)" });
+      }
+      for (var i = 0; i < n; i++) { mixL[i] += sanitize(sL[i]); mixR[i] += sanitize(sR[i]); }
+    });
+    maskingReductionDb = duckTotalTot > 0 ?
+      -10 * Math.log10(Math.max(1 - duckEnergyTot / duckTotalTot, 1e-9)) : 0;
     moves.forEach(function (m) { if (!m.evidence) m.evidence = { value: m.delta, bound: ceilingDb,
       margin: null, firstFailure: null, seed: opts.seed || 1337, spectrum: [],
       metamorphic: "collision ground-truth probe", coverage: "full-signal",
@@ -1236,83 +1583,577 @@
       maskingReductionDb: maskingReductionDb, objective: mastered.objective,
       baselineObjective: mastered.baselineObjective, trimDb: mastered.trimDb };
   }
+  /* ---------- lock-free SPSC ring (RT transport) ----------
+     Single-producer/single-consumer, power-of-two frames, monotonic
+     sequence counters in a header (Int32[0]=writeSeq, [1]=readSeq,
+     rest reserved). Available = unsigned (writeSeq-readSeq), so full
+     (==capacity) and empty (==0) are distinct and counters wrap safely.
+     SharedArrayBuffer path uses Atomics load/store (seq-cst) for
+     cross-thread producer/consumer; the ArrayBuffer fallback has
+     identical single-thread semantics and is mandatory where SAB is
+     unavailable (e.g. GitHub Pages without COOP/COEP) -- it is NOT
+     cross-thread safe and says so via isShared=false. write/read are
+     allocation-free, bounded by frames requested, never overwrite
+     unread frames, sanitise NaN/Inf to 0 and flush |x|<1e-30.
+     Fixed latency 0; latencySamples() = frames currently buffered
+     (queueing delay, measured -- not a fixed PDC figure). */
+  var SPSC_HEADER_INTS = 8, SPSC_HEADER_BYTES = 32;
+  function spscRingFromBuffer(buffer, opts) {
+    opts = opts || {};
+    var channels = opts.channels === 1 ? 1 : 2;
+    var cap = 16;
+    while (cap < (opts.capacityFrames || 1024) && cap < 1048576) cap <<= 1;
+    if (!buffer || buffer.byteLength < SPSC_HEADER_BYTES + cap * channels * 4)
+      throw new Error("spscRingFromBuffer: buffer too small for capacity/channels");
+    var shared = typeof SharedArrayBuffer !== "undefined" && buffer instanceof SharedArrayBuffer;
+    var hdr = new Int32Array(buffer, 0, SPSC_HEADER_INTS);
+    if (hdr[2] !== 0 && (hdr[2] !== cap || hdr[3] !== channels))
+      throw new Error("spscRingFromBuffer: capacity/channels mismatch with header");
+    if (hdr[2] === 0) { hdr[2] = cap; hdr[3] = channels; } // first endpoint stamps
+    var data = new Float32Array(buffer, SPSC_HEADER_BYTES, cap * channels);
+    var mask = cap - 1;
+    function loadSeq(i) { return shared ? Atomics.load(hdr, i) : hdr[i]; }
+    function storeSeq(i, v) { if (shared) Atomics.store(hdr, i, v); else hdr[i] = v; }
+    function available() { return (loadSeq(0) - loadSeq(1)) >>> 0; }
+    function write(L, R, frames) {
+      var want = frames == null ? L.length : (isFinite(frames) ? Math.max(0, Math.floor(frames)) : 0);
+      if (want > L.length) want = L.length;
+      if (channels === 2 && R && want > R.length) want = R.length;
+      var w = loadSeq(0), free = cap - ((w - loadSeq(1)) >>> 0);
+      var n = want < free ? want : free;
+      if (n < 0) n = 0;
+      for (var i = 0; i < n; i++) {
+        var pos = ((w + i) & mask) * channels;
+        var l = sanitize(L[i]);
+        data[pos] = Math.abs(l) < 1e-30 ? 0 : l;
+        if (channels === 2) {
+          var r = sanitize(R ? R[i] : L[i]);
+          data[pos + 1] = Math.abs(r) < 1e-30 ? 0 : r;
+        }
+      }
+      if (n > 0) storeSeq(0, (w + n) | 0);
+      return n;
+    }
+    function read(outL, outR, frames) {
+      var want = frames == null ? outL.length : (isFinite(frames) ? Math.max(0, Math.floor(frames)) : 0);
+      if (want > outL.length) want = outL.length;
+      if (channels === 2 && outR && want > outR.length) want = outR.length;
+      var r = loadSeq(1), avail = (loadSeq(0) - r) >>> 0;
+      var n = want < avail ? want : avail;
+      if (n < 0) n = 0;
+      for (var i = 0; i < n; i++) {
+        var pos = ((r + i) & mask) * channels;
+        outL[i] = data[pos];
+        if (channels === 2 && outR) outR[i] = data[pos + 1];
+      }
+      if (n > 0) storeSeq(1, (r + n) | 0);
+      return n;
+    }
+    return {
+      buffer: buffer, capacityFrames: cap, channels: channels, isShared: shared,
+      fixedLatencySamples: 0,
+      write: write, read: read, available: available,
+      free: function () { return cap - available(); },
+      latencySamples: available,
+      writeSequence: function () { return loadSeq(0) >>> 0; },
+      readSequence: function () { return loadSeq(1) >>> 0; }
+    };
+  }
+  function createSpscRing(opts) {
+    opts = opts || {};
+    var channels = opts.channels === 1 ? 1 : 2;
+    var cap = 16;
+    while (cap < (opts.capacityFrames || 1024) && cap < 1048576) cap <<= 1;
+    var bytes = SPSC_HEADER_BYTES + cap * channels * 4;
+    var buffer = (opts.shared !== false && typeof SharedArrayBuffer !== "undefined")
+      ? new SharedArrayBuffer(bytes) : new ArrayBuffer(bytes);
+    var ring = spscRingFromBuffer(buffer, { capacityFrames: cap, channels: channels });
+    var hdr = new Int32Array(buffer, 0, SPSC_HEADER_INTS);
+    hdr[2] = cap; hdr[3] = channels;
+    return ring;
+  }
+
+  /* ---------- realtime auto controller ----------
+     RT contract: processBlock(L,R,outL,outR) is the audio-thread entry:
+     caller-owned preallocated outputs (Float64Array for bit-identical
+     bypass), reused state object (retained references mutate -- copy
+     fields you keep), zero allocation, bounded loops, no locks/IO,
+     flush |x|<1e-30, exact latency 0 samples (whole-current-block
+     ceiling gain; block-quantum arrival is inherent, not added PDC).
+     Blocks over maxBlockSize, cross-aliased outputs, fail closed:
+     frames=0, state.error set, outputs untouched. Empty block is a
+     no-op preserving ceiling context. In-place L===outL/R===outR safe.
+     pushBlock is a labelled non-RT convenience wrapper allocating
+     fresh output copies with the same values. prepare()/setMacros()
+     are control-thread (may allocate); modal banks are preconstructed
+     here, never inside processBlock, space wet slews click-free. */
   function createAutoController(opts) {
     opts = opts || {};
-    var sr = opts.sr || 48000, targetLufs = opts.targetLufs == null ? -14 : opts.targetLufs;
-    var ceilingDb = opts.ceilingDb == null ? -1 : opts.ceilingDb;
+    var sr = opts.sr || 48000;
+    var targetLufs = isFinite(opts.targetLufs) ? opts.targetLufs : -14;
+    var ceilingDb = isFinite(opts.ceilingDb) ? opts.ceilingDb : -1;
     var macros = opts.macros || {};
+    var maxBlockSize = Math.max(16, Math.min(65536, opts.maxBlockSize || 8192));
     var gainDb = 0, fold = 0, foldState = 0, lpSide = 0, lpAirL = 0, lpAirR = 0, envFast = 0, envSlow = 0;
-    var prevL = new Float64Array(16), prevR = new Float64Array(16), ceilGainPrev = 1; // preallocated cross-block context (RT rule 1)
-    var mbL = null, mbR = null;
-    return {
-      setMacros: function (m) { macros = m || {}; mbL = mbR = null; },
-      pushBlock: function (L, R) {
-        R = R || L;
-        var rateHz = sr / Math.max(L.length, 1); // declared = actual block rate
-        if (opts.bypass) return { L: Float64Array.from(L), R: Float64Array.from(R),
-          state: { gainDb: 0, fold: 0, analysisRateHz: rateHz } };
-        // light analysis only: RMS + sub correlation via one-pole lowpass
-        var ss = 0, sll = 0, srr = 0, slr = 0, aLp = 1 - Math.exp(-2 * Math.PI * 120 / sr), lpL = 0, lpR = 0;
-        for (var i = 0; i < L.length; i++) { var l = sanitize(L[i]), r = sanitize(R[i]);
-          ss += (l * l + r * r) / 2; lpL += aLp * (l - lpL); lpR += aLp * (r - lpR);
-          sll += lpL * lpL; srr += lpR * lpR; slr += lpL * lpR; }
-        var rmsDb = 10 * Math.log10(ss / Math.max(L.length, 1) + 1e-20);
-        var subCorr = (sll > 1e-16 && srr > 1e-16) ? clamp(slr / Math.sqrt(sll * srr), -1, 1) : null;
-        if (ss > 1e-16) { // RMS proxy toward target (labelled, not LUFS)
-          var want = clamp(targetLufs + 3 - rmsDb, -12, 18);
-          var maxStep = 6 * L.length / sr; // 6 dB/s anti-pumping slew, per-second
-          gainDb += clamp(want - gainDb, -maxStep, maxStep);
+    var prevL = new Float64Array(16), prevR = new Float64Array(16), ceilGainPrev = 1;
+    var aLp = 1 - Math.exp(-2 * Math.PI * 120 / sr);
+    var aAir = 1 - Math.exp(-2 * Math.PI * 8000 / sr);
+    var ceilLin = db2lin(ceilingDb - 4.0); // declared margin incl. estimator error, measured
+    // precomputed 3-phase x 24-tap windowed-sinc ceiling kernel (no per-tap trig)
+    var kernel = new Float64Array(72);
+    for (var ph = 1; ph < 4; ph++) for (var k = -11; k <= 12; k++) {
+      var d = ph / 4 - k;
+      kernel[(ph - 1) * 24 + (k + 11)] = (Math.abs(d) < 1e-9 ? 1 : Math.sin(Math.PI * d) / (Math.PI * d)) *
+        (0.5 + 0.5 * Math.cos(Math.PI * d / 12));
+    }
+    function spaceTarget() {
+      var sp = sanitize(macros.space);
+      return sp > 0.01 ? clamp(sp, 0, 1) * 0.25 : 0;
+    }
+    var mbL = createModalBank({ sr: sr, f0: 110, t60: 1.2, wet: 0, strike: 0.5 });
+    var mbR = createModalBank({ sr: sr, f0: 110, t60: 1.2, wet: 0, strike: 0.5 });
+    var spaceWet = spaceTarget();
+    var pushL = new Float64Array(maxBlockSize), pushR = new Float64Array(maxBlockSize);
+    var state = { gainDb: 0, fold: 0, foldState: 0, latencySamples: 0, rmsDb: -200,
+      subCorrelation: null, analysisRateHz: 0, frames: 0, error: null };
+    function blockPeak(x, prev, n) {
+      var peak = 0;
+      for (var j = 0; j < n; j++) {
+        var a = Math.abs(x[j]); if (a > peak) peak = a;
+        for (var p = 0; p < 3; p++) {
+          var acc = 0, base = p * 24;
+          for (var kk = -11; kk <= 12; kk++) {
+            var idx = j + kk;
+            var xv = idx < 0 ? prev[16 + idx] : (idx >= n ? x[n - 1] : x[idx]);
+            acc += xv * kernel[base + kk + 11];
+          }
+          if (Math.abs(acc) > peak) peak = Math.abs(acc);
         }
-        if (subCorr !== null) {
-          if (foldState === 0 && subCorr < 0.2) foldState = 1;
-          else if (foldState === 1 && subCorr > 0.5) foldState = 0;
-        }
-        fold += (foldState - fold) * Math.min(1, 10 * L.length / sr);
-        if (macros.space > 0.01 && !mbL) {
-          mbL = createModalBank({ sr: sr, f0: 110, t60: 1.2, wet: macros.space * 0.25, strike: 0.5 });
-          mbR = createModalBank({ sr: sr, f0: 110, t60: 1.2, wet: macros.space * 0.25, strike: 0.5 });
-        }
-        var g = db2lin(gainDb);
-        var outL = new Float64Array(L.length), outR = new Float64Array(R.length);
-        var aAir = 1 - Math.exp(-2 * Math.PI * 8000 / sr);
-        for (i = 0; i < L.length; i++) {
-          var mid = (sanitize(L[i]) + sanitize(R[i])) / 2, side = (sanitize(L[i]) - sanitize(R[i])) / 2;
-          lpSide += aLp * (side - lpSide);
-          var sd = side - lpSide * fold;
-          var ol = (mid + sd) * g, orr = (mid - sd) * g;
-          if (macros.warmth > 0.01) { ol += (tanhSat(ol, 1 + macros.warmth * 2) - ol) * macros.warmth * 0.3;
-                                       orr += (tanhSat(orr, 1 + macros.warmth * 2) - orr) * macros.warmth * 0.3; }
-          if (macros.air > 0.01) { lpAirL += aAir * (ol - lpAirL); lpAirR += aAir * (orr - lpAirR);
-            ol += (ol - lpAirL) * macros.air * 0.5; orr += (orr - lpAirR) * macros.air * 0.5; }
-          if (macros.punch > 0.01) { var a = Math.max(Math.abs(ol), Math.abs(orr));
-            envFast += (a - envFast) * 0.1; envSlow += (a - envSlow) * 0.001;
-            var pg = db2lin(clamp((lin2db(Math.max(envFast,1e-9)) - lin2db(Math.max(envSlow,1e-9))) / 6, -1, 1) * macros.punch * 3);
-            ol *= pg; orr *= pg; }
-          outL[i] = Math.abs(ol) < 1e-30 ? 0 : ol; outR[i] = Math.abs(orr) < 1e-30 ? 0 : orr; // flush subnormals
-        }
-        if (mbL) { outL = mbL.process(outL); outR = mbR.process(outR); }
-        // block ceiling: cubic-interpolated peak estimate, whole-block gain (no hard clamp)
-        var peak = 0;
-        [outL, outR].forEach(function (x) { for (var j = 0; j < x.length; j++) {
-          var a = Math.abs(x[j]); if (a > peak) peak = a;
-          for (var ph = 1; ph < 4; ph++) { var t = ph / 4, acc = 0;
-            for (var k2 = -11; k2 <= 12; k2++) { var idx = j + k2;
-              var xv = idx < 0 ? (x === outL ? prevL[16 + idx] : prevR[16 + idx]) : (idx >= x.length ? x[x.length - 1] : x[idx]);
-              var d = t - k2; acc += xv * (Math.abs(d) < 1e-9 ? 1 : Math.sin(Math.PI * d) / (Math.PI * d)) *
-                (0.5 + 0.5 * Math.cos(Math.PI * d / 12)); }
-            if (Math.abs(acc) > peak) peak = Math.abs(acc); } } });
-        var ceil = db2lin(ceilingDb - 4.0); // margin incl. block-boundary estimator error, measured // margin covers broadband estimator error, measured // declared controller safety margin
-        var cg = peak > ceil ? ceil / peak : 1;
-        for (i = 0; i < outL.length; i++) { // per-sample ceiling-gain ramp: no boundary discontinuity
-          var gg = Math.min(cg, ceilGainPrev + (cg - ceilGainPrev) * (i + 1) / outL.length); // instant attack, smoothed release
-          outL[i] *= gg; outR[i] *= gg; }
-        ceilGainPrev = cg;
-        for (i = 0; i < 16; i++) { var pi = outL.length - 16 + i;
-          prevL[i] = pi >= 0 ? outL[pi] : 0; prevR[i] = pi >= 0 ? outR[pi] : 0;
-          if (Math.abs(prevL[i]) < 1e-30) prevL[i] = 0; if (Math.abs(prevR[i]) < 1e-30) prevR[i] = 0; } // flush subnormals
-        return { L: outL, R: outR, state: { gainDb: gainDb, fold: fold, foldState: foldState, latencySamples: 0,
-          rmsDb: rmsDb, subCorrelation: subCorr, analysisRateHz: rateHz } };
       }
+      return peak;
+    }
+    function overlaps(a, b) {
+      if (!a.buffer || !b.buffer) return a === b;
+      return a.buffer === b.buffer &&
+        a.byteOffset < b.byteOffset + b.byteLength &&
+        b.byteOffset < a.byteOffset + a.byteLength;
+    }
+    function sameStart(a, b) {
+      return a.buffer && b.buffer && a.buffer === b.buffer && a.byteOffset === b.byteOffset;
+    }
+    function processBlock(L, R, outL, outR) {
+      R = R || L;
+      state.error = null;
+      state.analysisRateHz = sr / Math.max(L.length, 1);
+      if (L.length > maxBlockSize || R.length > maxBlockSize) {
+        state.frames = 0; state.error = "block-too-large"; return state;
+      }
+      var n = Math.min(L.length, R.length, outL.length, outR.length);
+      state.frames = n;
+      if (n === 0) return state;
+      if (overlaps(outL, outR) ||
+          (overlaps(outL, L) && !sameStart(outL, L)) ||
+          (overlaps(outR, R) && !sameStart(outR, R)) ||
+          (overlaps(outL, R) && !(sameStart(outL, L) && sameStart(R, L))) ||
+          (overlaps(outR, L) && !(sameStart(outR, R) && sameStart(L, R)))) {
+        state.frames = 0; state.error = "alias"; return state;
+      }
+      if (opts.bypass) {
+        for (var b = 0; b < n; b++) { outL[b] = L[b]; outR[b] = R[b]; }
+        state.gainDb = 0; state.fold = 0; state.foldState = 0;
+        state.rmsDb = -200; state.subCorrelation = null;
+        return state;
+      }
+      var ss = 0, sll = 0, srr = 0, slr = 0, lpL = 0, lpR = 0;
+      for (var i = 0; i < n; i++) { var l0 = sanitize(L[i]), r0 = sanitize(R[i]);
+        ss += (l0 * l0 + r0 * r0) / 2; lpL += aLp * (l0 - lpL); lpR += aLp * (r0 - lpR);
+        sll += lpL * lpL; srr += lpR * lpR; slr += lpL * lpR; }
+      var rmsDb = 10 * Math.log10(ss / n + 1e-20);
+      var subCorr = (sll > 1e-16 && srr > 1e-16) ? clamp(slr / Math.sqrt(sll * srr), -1, 1) : null;
+      if (ss > 1e-16) {
+        var want = clamp(targetLufs + 3 - rmsDb, -12, 18);
+        var maxStep = 6 * n / sr;
+        gainDb += clamp(want - gainDb, -maxStep, maxStep);
+      }
+      if (subCorr !== null) {
+        if (foldState === 0 && subCorr < 0.2) foldState = 1;
+        else if (foldState === 1 && subCorr > 0.5) foldState = 0;
+      }
+      fold += (foldState - fold) * Math.min(1, 10 * n / sr);
+      var g = db2lin(gainDb);
+      var warmth = sanitize(macros.warmth), air = sanitize(macros.air), punch = sanitize(macros.punch);
+      for (i = 0; i < n; i++) {
+        var li = sanitize(L[i]), ri = sanitize(R[i]);
+        var mid = (li + ri) / 2, side = (li - ri) / 2;
+        lpSide += aLp * (side - lpSide);
+        if (Math.abs(lpSide) < 1e-30) lpSide = 0;
+        var sd = side - lpSide * fold;
+        var ol = (mid + sd) * g, orr = (mid - sd) * g;
+        if (warmth > 0.01) { ol += (tanhSat(ol, 1 + warmth * 2) - ol) * warmth * 0.3;
+                             orr += (tanhSat(orr, 1 + warmth * 2) - orr) * warmth * 0.3; }
+        if (air > 0.01) { lpAirL += aAir * (ol - lpAirL); lpAirR += aAir * (orr - lpAirR);
+          if (Math.abs(lpAirL) < 1e-30) lpAirL = 0;
+          if (Math.abs(lpAirR) < 1e-30) lpAirR = 0;
+          ol += (ol - lpAirL) * air * 0.5; orr += (orr - lpAirR) * air * 0.5; }
+        if (punch > 0.01) { var pa = Math.max(Math.abs(ol), Math.abs(orr));
+          envFast += (pa - envFast) * 0.1; envSlow += (pa - envSlow) * 0.001;
+          if (envFast < 1e-30) envFast = 0;
+          if (envSlow < 1e-30) envSlow = 0;
+          var pg = db2lin(clamp((lin2db(Math.max(envFast, 1e-9)) - lin2db(Math.max(envSlow, 1e-9))) / 6, -1, 1) * punch * 3);
+          ol *= pg; orr *= pg; }
+        outL[i] = Math.abs(ol) < 1e-30 ? 0 : ol;
+        outR[i] = Math.abs(orr) < 1e-30 ? 0 : orr;
+      }
+      var target = spaceTarget();
+      spaceWet += (target - spaceWet) * Math.min(1, 10 * n / sr);
+      if (Math.abs(spaceWet) < 1e-30) spaceWet = 0;
+      if (spaceWet > 0.0001) {
+        mbL.setWet(spaceWet); mbR.setWet(spaceWet);
+        mbL.processInto(outL, outL, n);
+        mbR.processInto(outR, outR, n);
+      }
+      var peak = blockPeak(outL, prevL, n);
+      var peakR = blockPeak(outR, prevR, n);
+      if (peakR > peak) peak = peakR;
+      var cg = peak > ceilLin ? ceilLin / peak : 1;
+      for (i = 0; i < n; i++) {
+        var gg = Math.min(cg, ceilGainPrev + (cg - ceilGainPrev) * (i + 1) / n);
+        var vl = outL[i] * gg, vr = outR[i] * gg;
+        outL[i] = Math.abs(vl) < 1e-30 ? 0 : vl;
+        outR[i] = Math.abs(vr) < 1e-30 ? 0 : vr;
+      }
+      ceilGainPrev = cg;
+      if (n >= 16) {
+        for (i = 0; i < 16; i++) { prevL[i] = outL[n - 16 + i]; prevR[i] = outR[n - 16 + i]; }
+      } else {
+        for (i = 0; i < 16 - n; i++) { prevL[i] = prevL[i + n]; prevR[i] = prevR[i + n]; }
+        for (i = 0; i < n; i++) { prevL[16 - n + i] = outL[i]; prevR[16 - n + i] = outR[i]; }
+      }
+      state.gainDb = gainDb; state.fold = fold; state.foldState = foldState;
+      state.rmsDb = rmsDb; state.subCorrelation = subCorr;
+      return state;
+    }
+    var api = {
+      latencySamples: 0,
+      maxBlockSize: maxBlockSize,
+      setMacros: function (m) { macros = m || {}; },
+      prepare: function (newMax) {
+        maxBlockSize = Math.max(16, Math.min(65536, newMax || 8192));
+        pushL = new Float64Array(maxBlockSize); pushR = new Float64Array(maxBlockSize);
+        api.maxBlockSize = maxBlockSize;
+        return maxBlockSize;
+      },
+      processBlock: processBlock,
+      pushBlock: function (L, R) { // non-RT convenience: allocates fresh copies
+        R = R || L;
+        if (L.length > maxBlockSize) api.prepare(L.length);
+        var s = processBlock(L, R, pushL, pushR);
+        var n = s.frames;
+        return { L: Float64Array.from(pushL.subarray(0, n)),
+          R: Float64Array.from(pushR.subarray(0, n)),
+          state: { gainDb: s.gainDb, fold: s.fold, foldState: s.foldState,
+            latencySamples: 0, rmsDb: s.rmsDb, subCorrelation: s.subCorrelation,
+            analysisRateHz: s.analysisRateHz, frames: n, error: s.error } };
+      }
+    };
+    return api;
+  }
+
+  /* ---------- fast polyphase true-peak (upload-freeze fix round 2) ----------
+     4x polyphase windowed-sinc, radius 16 (16 taps/phase, 3 intersample
+     phases = 48 mult/sample/channel vs 2688 for radius-192 8-phase:
+     ~56x fewer multiplies before pruning). Intervals whose endpoint
+     max <= 0.45*samplePeak are pruned (declared heuristic; accuracy vs
+     radius-192 estimator is oracle-tested on sine/noise/square/edge
+     fixtures in tests/upload-chunk.test.mjs and the measured worst
+     under-read is covered by FAST_TP_MARGIN_DB when used for ceiling
+     decisions). Exact radius-192 remains for final export enforcement. */
+  var FAST_TP_R = 16, FAST_TP_MARGIN_DB = 1.0;
+  var FAST_TP_KERNELS = [];
+  (function () {
+    for (var p = 1; p < 4; p++) {
+      var w = new Float64Array(2 * FAST_TP_R), sum = 0, j, d, sv;
+      for (j = 0; j < 2 * FAST_TP_R; j++) {
+        d = p / 4 - (j - FAST_TP_R + 1);
+        sv = Math.sin(Math.PI * d) / (Math.PI * d);
+        w[j] = sv * (0.5 + 0.5 * Math.cos(Math.PI * d / FAST_TP_R));
+        sum += w[j];
+      }
+      for (j = 0; j < 2 * FAST_TP_R; j++) w[j] /= sum;
+      FAST_TP_KERNELS.push(w);
+    }
+  })();
+  function* fastTpScan(channels) {
+    var peak = 0, i;
+    var chans = channels.map(function (x) {
+      var clean = x, dirty = false;
+      for (i = 0; i < x.length; i++) if (!isFinite(x[i])) { dirty = true; break; }
+      if (dirty) clean = Float64Array.from(x, sanitize);
+      for (i = 0; i < clean.length; i++) { var a = Math.abs(clean[i]); if (a > peak) peak = a; }
+      return clean;
+    });
+    if (peak === 0) return 0;
+    var thresh = peak * 0.45, total = 0, done = 0;
+    chans.forEach(function (c) { total += Math.max(0, c.length - 1); });
+    for (var ci = 0; ci < chans.length; ci++) {
+      var ch = chans[ci], n = ch.length;
+      for (i = 0; i < n - 1; i++) {
+        if ((i & 16383) === 16383) { done += 16384; yield { done: Math.min(done, total), total: total }; }
+        var e0 = Math.abs(ch[i]), e1 = Math.abs(ch[i + 1]);
+        if (e0 <= thresh && e1 <= thresh) continue;
+        var lo = i - FAST_TP_R + 1;
+        for (var ph = 0; ph < 3; ph++) {
+          var w = FAST_TP_KERNELS[ph], v = 0;
+          for (var j = 0; j < 2 * FAST_TP_R; j++) {
+            var idx = lo + j;
+            if (idx >= 0 && idx < n) v += ch[idx] * w[j];
+          }
+          var av = Math.abs(v); if (av > peak) peak = av;
+        }
+      }
+      yield { done: Math.min(total, done + n), total: total };
+    }
+    return peak;
+  }
+  function truePeakFastLin(channels) {
+    var g = fastTpScan(channels), r = g.next();
+    while (!r.done) r = g.next();
+    return r.value;
+  }
+  async function truePeakFastLinAsync(channels, opts) {
+    opts = opts || {};
+    var budget = opts.budgetMs || 12, g = fastTpScan(channels), r = g.next(), t0 = Date.now();
+    while (!r.done) {
+      if (opts.onProgress && r.value && r.value.total) opts.onProgress(r.value.done / r.value.total);
+      if (opts.isCancelled && opts.isCancelled()) return null;
+      if (Date.now() - t0 >= budget) {
+        await new Promise(function (res) { setTimeout(res, 0); });
+        t0 = Date.now();
+      }
+      r = g.next();
+    }
+    if (opts.onProgress) opts.onProgress(1);
+    return r.value;
+  }
+
+
+  /* ---------- chunked async analysis (upload-freeze fix 2026-12-15) ----------
+     Same measurements as the workstation page analyze(): stats, K-weighted
+     gated LUFS approximation, noise floor, 24-band spectral deviation.
+     Every heavy pass is sliced and yields to the event loop whenever a
+     slice exceeds budgetMs (default 12 ms), reporting monotonic progress
+     and honouring cancellation, so uploading a full track never freezes
+     the UI. True peak: opts.tpLin may supply a pre-measured value (the
+     page uses native 4x OfflineAudioContext resampling, labelled); else
+     the exact sinc estimator runs chunked via truePeakLinAsync.
+     Returns null when cancelled. */
+  var BAND_CENTERS_Q = [];
+  for (var bci = 0; bci < 24; bci++) BAND_CENTERS_Q.push(30 * Math.pow(16000 / 30, bci / 23));
+  function biquadCoeffsQ(type, f, q, gainDb, sr) {
+    var A = Math.pow(10, gainDb / 40), w = 2 * Math.PI * f / sr;
+    var al = Math.sin(w) / (2 * q), cw = Math.cos(w), b0, b1, b2, a0, a1, a2;
+    if (type === "highshelf") { var ss = 2 * Math.sqrt(A) * al;
+      b0 = A * ((A + 1) + (A - 1) * cw + ss); b1 = -2 * A * ((A - 1) + (A + 1) * cw); b2 = A * ((A + 1) + (A - 1) * cw - ss);
+      a0 = (A + 1) - (A - 1) * cw + ss; a1 = 2 * ((A - 1) - (A + 1) * cw); a2 = (A + 1) - (A - 1) * cw - ss; }
+    else { b0 = (1 + cw) / 2; b1 = -(1 + cw); b2 = (1 + cw) / 2; a0 = 1 + al; a1 = -2 * cw; a2 = 1 - al; }
+    return [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0];
+  }
+  async function analyzeAsync(L, R, sr, opts) {
+    opts = opts || {};
+    var budget = opts.budgetMs || 12, quick = !!opts.quick;
+    var lastYield = Date.now(), frac = 0;
+    async function tick(f) {
+      if (f > frac) frac = f;
+      if (opts.onProgress) opts.onProgress(Math.min(1, frac));
+      if (opts.isCancelled && opts.isCancelled()) return false;
+      if (Date.now() - lastYield >= budget) {
+        await new Promise(function (res) { setTimeout(res, 0); });
+        lastYield = Date.now();
+        if (opts.isCancelled && opts.isCancelled()) return false;
+      }
+      return true;
+    }
+    var n = L.length, i;
+    var peak = 0, sumSq = 0, sumL = 0, sumR = 0, dot = 0, sqL = 0, sqR = 0, monoSq = 0, clip = 0;
+    for (i = 0; i < n; i++) {
+      var l = L[i], r = R[i];
+      if (Math.abs(l) > peak) peak = Math.abs(l);
+      if (Math.abs(r) > peak) peak = Math.abs(r);
+      sumSq += l * l + r * r; sumL += l; sumR += r; dot += l * r; sqL += l * l; sqR += r * r;
+      var m = (l + r) / 2; monoSq += m * m;
+      if (Math.abs(l) >= 0.999 || Math.abs(r) >= 0.999) clip++;
+      if ((i & 262143) === 262143 && !(await tick(0.15 * i / Math.max(1, n)))) return null;
+    }
+    var rms = n ? Math.sqrt(sumSq / (2 * n)) : 0, monoRms = n ? Math.sqrt(monoSq / n) : 0;
+    var hasSignal = n > 0 && peak > 0;
+    var corr = (sqL > 0 && sqR > 0) ? dot / Math.sqrt(sqL * sqR) : null;
+    var dc = n ? Math.max(Math.abs(sumL / n), Math.abs(sumR / n)) : 0;
+    var tp;
+    if (opts.tpLin != null) tp = opts.tpLin;
+    else {
+      tp = opts.tpExact
+        ? await truePeakLinAsync([L, R], { budgetMs: budget, isCancelled: opts.isCancelled,
+            onProgress: function (f) { tick(0.15 + 0.45 * f); } })
+        : await truePeakFastLinAsync([L, R], { budgetMs: budget, isCancelled: opts.isCancelled,
+            onProgress: function (f) { tick(0.15 + 0.45 * f); } });
+      if (tp === null) return null;
+    }
+    if (!(await tick(0.6))) return null;
+    var shelf = biquadCoeffsQ("highshelf", 1681.97, 0.7071, 3.999, sr);
+    var hp = biquadCoeffsQ("highpass", 38.135, 0.5, 0, sr);
+    function runBiquadChunked(x, c) {
+      var y = new Float32Array(x.length), x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+      return (async function () {
+        for (var j = 0; j < x.length; j++) {
+          var v = c[0] * x[j] + c[1] * x1 + c[2] * x2 - c[3] * y1 - c[4] * y2;
+          x2 = x1; x1 = x[j]; y2 = y1; y1 = v; y[j] = v;
+          if ((j & 262143) === 262143 && !(await tick(0.6 + 0.1 * j / Math.max(1, x.length)))) return null;
+        }
+        return y;
+      })();
+    }
+    var kL1 = await runBiquadChunked(L, shelf); if (!kL1) return null;
+    var kL = await runBiquadChunked(kL1, hp); if (!kL) return null;
+    var kR1 = await runBiquadChunked(R, shelf); if (!kR1) return null;
+    var kR = await runBiquadChunked(kR1, hp); if (!kR) return null;
+    var block = Math.floor(sr * 0.4), blocks = [];
+    for (var s0 = 0; s0 + block <= n; s0 += Math.floor(block / 4)) {
+      var e = 0; for (i = s0; i < s0 + block; i++) e += kL[i] * kL[i] + kR[i] * kR[i];
+      blocks.push(e / block);
+      if ((blocks.length & 31) === 31 && !(await tick(0.72))) return null;
+    }
+    if (!blocks.length) blocks = [rms * rms * 2];
+    var ungated = blocks.reduce(function (a, b) { return a + b; }, 0) / blocks.length;
+    var gate = ungated * Math.pow(10, -1);
+    var gated = blocks.filter(function (b) { return b > gate; });
+    var meanE = gated.length ? gated.reduce(function (a, b) { return a + b; }, 0) / gated.length : ungated;
+    var lufs = (hasSignal && meanE > 0) ? -0.691 + 10 * Math.log10(meanE) : null;
+    var wlen = Math.floor(sr * 0.1), wins = [];
+    for (s0 = 0; s0 + wlen <= n; s0 += wlen) {
+      var e2 = 0; for (i = s0; i < s0 + wlen; i += 4) e2 += L[i] * L[i] + R[i] * R[i];
+      wins.push(Math.sqrt(e2 / (wlen / 2)));
+    }
+    wins.sort(function (a, b) { return a - b; });
+    var noise = wins.length ? wins[Math.floor(wins.length * 0.05)] : 0;
+    var medianWin = wins.length ? wins[Math.floor(wins.length / 2)] : 0;
+    var noiseValid = wins.length > 0;
+    var noiseDb = (noiseValid && noise > 0) ? lin2db(noise) : null;
+    var hasQuiet = noiseValid && medianWin > 0 && (noise === 0 || lin2db(medianWin) - lin2db(noise) > 12);
+    if (!(await tick(0.78))) return null;
+    var N = 4096, maxWin = quick ? 14 : 56;
+    var hop = Math.max(N, Math.floor(n / maxWin));
+    var sideMag = new Float64Array(N / 2), midMag = new Float64Array(N / 2);
+    var hann = new Float64Array(N);
+    for (i = 0; i < N; i++) hann[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1));
+    var winCount = 0;
+    for (s0 = 0; hasSignal && s0 + N <= n; s0 += hop) {
+      var pair = [["side", sideMag], ["mid", midMag]];
+      for (var pi = 0; pi < 2; pi++) {
+        var re = new Float64Array(N), im = new Float64Array(N), out = pair[pi][1], isSide = pair[pi][0] === "side";
+        for (i = 0; i < N; i++) { var ll = L[s0 + i], rr = R[s0 + i]; re[i] = (isSide ? (ll - rr) / 2 : (ll + rr) / 2) * hann[i]; }
+        fft(re, im);
+        for (var k = 0; k < N / 2; k++) out[k] += Math.sqrt(re[k] * re[k] + im[k] * im[k]);
+      }
+      winCount++;
+      if (!(await tick(0.78 + 0.2 * winCount / maxWin))) return null;
+      if (winCount >= maxWin) break;
+    }
+    var binHz = sr / N, midEnergy = 0;
+    for (i = 0; i < N / 2; i++) midEnergy += midMag[i] * midMag[i];
+    var spectralValid = hasSignal && winCount > 0 && midEnergy > 0;
+    var bandDb = new Array(24).fill(null), skeleton = new Array(24).fill(null);
+    var deviation = new Array(24).fill(0), corridorErr = null, harsh = null;
+    var resonance = null, resFreq = null, lowSideRatio = null, tilt = null;
+    if (spectralValid) {
+      bandDb = BAND_CENTERS_Q.map(function (c, bi) {
+        var lo = bi === 0 ? 20 : Math.sqrt(BAND_CENTERS_Q[bi - 1] * c);
+        var hi = bi === 23 ? 20000 : Math.sqrt(c * BAND_CENTERS_Q[bi + 1]);
+        var e3 = 0, cnt = 0;
+        for (var k2 = Math.max(1, Math.floor(lo / binHz)); k2 < Math.min(N / 2, Math.ceil(hi / binHz)); k2++) { e3 += midMag[k2] * midMag[k2]; cnt++; }
+        return 10 * Math.log10(Math.max(e3 / Math.max(cnt, 1), 1e-12));
+      });
+      var xs = BAND_CENTERS_Q.map(function (c) { return Math.log2(c / 1000); });
+      var mx = xs.reduce(function (a, b) { return a + b; }, 0) / 24;
+      var my = bandDb.reduce(function (a, b) { return a + b; }, 0) / 24;
+      var num = 0, den = 0;
+      xs.forEach(function (x, xi) { num += (x - mx) * (bandDb[xi] - my); den += (x - mx) * (x - mx); });
+      var slope = clamp(den ? num / den : -3, -6, -1.5);
+      skeleton = xs.map(function (x) { return my + slope * (x - mx); });
+      deviation = bandDb.map(function (v, di) { return v - skeleton[di]; });
+      corridorErr = Math.sqrt(deviation.reduce(function (a, d) { return a + Math.pow(Math.max(0, Math.abs(d) - 2.5), 2); }, 0) / 24);
+      var harshIdx = BAND_CENTERS_Q.map(function (c, hi2) { return [c, hi2]; })
+        .filter(function (cc) { return cc[0] >= 1800 && cc[0] <= 5600; })
+        .map(function (cc) { return cc[1]; });
+      harsh = harshIdx.reduce(function (a, hi3) { return a + deviation[hi3]; }, 0) / harshIdx.length;
+      resonance = 0; resFreq = BAND_CENTERS_Q[0];
+      for (i = 1; i < 23; i++) { var d2 = bandDb[i] - (bandDb[i - 1] + bandDb[i + 1]) / 2; if (d2 > resonance) { resonance = d2; resFreq = BAND_CENTERS_Q[i]; } }
+      var lowSide = 0, lowTot = 0;
+      for (i = 1; i < N / 2; i++) { var f = i * binHz; if (f < 130) { lowSide += sideMag[i] * sideMag[i]; lowTot += midMag[i] * midMag[i] + sideMag[i] * sideMag[i]; } }
+      lowSideRatio = lowTot > 0 ? lowSide / lowTot : null;
+      tilt = slope;
+    }
+    if (opts.onProgress) opts.onProgress(1);
+    return {
+      hasSignal: hasSignal, spectralValid: spectralValid, noiseValid: noiseValid,
+      peakDb: hasSignal ? lin2db(peak) : null, truePeakDb: tp > 0 ? lin2db(tp) : null,
+      rmsDb: rms > 0 ? lin2db(rms) : null, lufs: lufs,
+      crestDb: (peak > 0 && rms > 0) ? lin2db(peak) - lin2db(rms) : null, corr: corr,
+      dcDb: dc > 0 ? lin2db(dc) : null,
+      monoLossDb: (monoRms > 0 && rms > 0) ? lin2db(monoRms) - lin2db(rms) : null,
+      clipPct: n ? 100 * clip / n : 0,
+      noiseDb: noiseDb, hasQuiet: hasQuiet, bandDb: bandDb, deviation: deviation,
+      skeleton: skeleton, corridorErr: corridorErr, harshDb: harsh,
+      resonanceDb: resonance, resFreq: resFreq, lowSideRatio: lowSideRatio, tiltDbOct: tilt
+    };
+  }
+
+  /* ---------- bounded error/correction log (Manager 2026-12-15) ----------
+     Pure + storage-injected so Node tests verify capture, bound and
+     export format. Entries: {t, page, kind, context, message, stack,
+     recovery}. No audio content, no file names beyond what callers pass
+     as context labels; callers must not log private data. Bounded to
+     max entries (default 200), oldest dropped, persisted as JSON. */
+  function createErrorLog(opts) {
+    opts = opts || {};
+    var max = opts.max || 200, page = opts.page || "unknown";
+    var storage = opts.storage || null, key = opts.key || "qleebo-error-log-v1";
+    var entries = [];
+    if (storage) {
+      try {
+        var raw = storage.getItem(key);
+        if (raw) { var parsed = JSON.parse(raw); if (Array.isArray(parsed)) entries = parsed.slice(-max); }
+      } catch (e) { entries = []; }
+    }
+    function persist() {
+      if (!storage) return;
+      try { storage.setItem(key, JSON.stringify(entries)); } catch (e) { /* quota: keep in-memory */ }
+    }
+    function trimStack(st) {
+      if (!st) return "";
+      return String(st).split("\n").slice(0, 6).join("\n").slice(0, 1200);
+    }
+    return {
+      add: function (kind, context, err, recovery) {
+        var msg = err && err.message ? err.message : String(err == null ? "" : err);
+        var entry = {
+          t: new Date().toISOString(), page: page, kind: String(kind || "error"),
+          context: String(context || ""), message: msg.slice(0, 500),
+          stack: trimStack(err && err.stack), recovery: String(recovery || "")
+        };
+        entries.push(entry);
+        if (entries.length > max) entries = entries.slice(entries.length - max);
+        persist();
+        return entry;
+      },
+      list: function () { return entries.slice(); },
+      clear: function () { entries = []; persist(); },
+      exportText: function () {
+        return entries.map(function (e) {
+          return [e.t, e.page, e.kind, e.context, e.message,
+            e.recovery ? "recovery: " + e.recovery : "", e.stack].filter(Boolean).join(" | ");
+        }).join("\n");
+      },
+      exportJson: function () { return JSON.stringify(entries, null, 2); }
     };
   }
 
@@ -1322,7 +2163,7 @@
     mulberry32: mulberry32, fft: fft,
     tanhSat: tanhSat, makeTanhCurve: makeTanhCurve,
     ceilingClip: ceilingClip, makeCeilingCurve: makeCeilingCurve,
-    truePeakLin: truePeakLin, truePeakDb: truePeakDb, enforceCeiling: enforceCeiling,
+    truePeakLin: truePeakLin, truePeakLinAsync: truePeakLinAsync, truePeakDb: truePeakDb, enforceCeiling: enforceCeiling, enforceCeilingAsync: enforceCeilingAsync,
     TP_RADIUS: TP_R, TP_MARGIN_DB: TP_MARGIN_DB,
     tpdfDither: tpdfDither, encodeWav24Data: encodeWav24Data, LSB24: LSB24,
     correlation: correlation, monoLossDb: monoLossDb, invert: invert,
@@ -1335,7 +2176,7 @@
     bark: bark, maskingThresholdDb: maskingThresholdDb, audibilityDelta: audibilityDelta,
     evaluateTiers: evaluateTiers, morphParams: morphParams, repairGap: repairGap,
     karplusStrong: karplusStrong, plateDisperser: plateDisperser, plateGroupDelayMs: plateGroupDelayMs,
-    springDisperser: springDisperser, springGroupDelayMs: springGroupDelayMs, // deprecated aliases
+    springDisperser: springDisperser, springGroupDelayMs: springGroupDelayMs, // deprecated aliases: plate dispersion, NOT spring
     referenceMatchProposal: referenceMatchProposal, verifyProposal: verifyProposal,
     fxNormLevels: fxNormLevels, harmonicNoiseDecompose: harmonicNoiseDecompose,
     wienerMaskGain: wienerMaskGain, applySpectralMask: applySpectralMask,
@@ -1346,6 +2187,7 @@
     createBoundedResidualSlot: createBoundedResidualSlot,
     AUTO_TARGETS: AUTO_TARGETS, autoAnalyse: autoAnalyse, autoMaster: autoMaster,
     autoMixStems: autoMixStems, createAutoController: createAutoController, lufsIntegrated: lufsIntegrated, translationGuard: translationGuard,
-    CPU_SHED_ORDER: CPU_SHED_ORDER, CPU_NEVER_SHED: CPU_NEVER_SHED
+    createSpscRing: createSpscRing, spscRingFromBuffer: spscRingFromBuffer, SPSC_HEADER_INTS: SPSC_HEADER_INTS,
+    analyzeAsync: analyzeAsync, truePeakFastLin: truePeakFastLin, truePeakFastLinAsync: truePeakFastLinAsync, FAST_TP_MARGIN_DB: FAST_TP_MARGIN_DB, createErrorLog: createErrorLog, CPU_SHED_ORDER: CPU_SHED_ORDER, CPU_NEVER_SHED: CPU_NEVER_SHED
   };
 });

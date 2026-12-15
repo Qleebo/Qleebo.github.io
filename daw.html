@@ -109,6 +109,16 @@
 </head>
 <body>
 <main>
+  <section class="card" id="newBanner" aria-label="New functions">
+    <div class="micro">NEW · 2026-12-15 build · upload-freeze fix + error log</div>
+    <h2>New functions</h2>
+    <p class="sub"><b>AUTO</b> fully-dynamic automatic mixing + mastering (panel below, synthetic demo stems),
+    membrane + magnet (Jiles–Atherton) enhancer, pink-noise ruler, collision ducking, translation guard.
+    To master <b>your own WAV</b>, use the <a href="./">Mastering Workstation upload</a> — analysis there now runs
+    chunked with progress + cancel. Old page? Hard-refresh (Ctrl+F5); Pages caches ~10 min.</p>
+    <div class="row"><a href="#autoPanel"><button class="primary" type="button">▶ Go to AUTO mix + master</button></a>
+    <a href="./"><button type="button">⬆ Upload WAV (Workstation)</button></a></div>
+  </section>
 
   <section class="card">
     <div class="row">
@@ -183,8 +193,14 @@
 
   <section class="card">
     <h2>Plugin Lab — master chain</h2>
-    <p class="sub">Chain order: input trim → mono-maker (mid/side) → EQ → glue compressor →
-    oversampled tanh saturation → limiter (brickwall approximation) → master volume.
+    <p class="sub">Chain order (complete, as wired): channels → mix bus → input trim →
+    mono-maker (mid/side side high-pass) → stereo width (M/S side gain) → phase rotator
+    (bypass or 4× 1st-order allpass wet, never blended) → mud/presence/air EQ → glue compressor →
+    membrane+magnet enhancer (worklet, or labelled bypass) → oversampled tanh saturation
+    (unity pre-gain → 4× WaveShaper → makeup post-gain) → limiter compressor → 0.5 pre-scale →
+    ceiling-clip WaveShaper (4×) → polarity (±1) → master volume → chain gain → output bus →
+    destination. A/B bypass is a separate mix-bus → bypass-gain → output-bus path; the metronome
+    routes direct to destination, outside this chain and its meters.
     All stages are real Web Audio nodes; readouts are measured.</p>
     <div class="lab" style="margin-top:12px">
       <div class="ctl">
@@ -222,17 +238,22 @@
       <div class="ctl">
         <label>Saturation drive <output id="o-drive">0 dB</output></label>
         <input type="range" id="p-drive" min="0" max="24" step="0.5" value="0">
-        <p>Oversampled tanh waveshaper (WaveShaper, oversample 4×). <b>Drive 0 = bit-identity</b>
-        (verified in Node oracle tests, website/tests). This is <b>not</b> ADAA — ADAA lives in
+        <p>Oversampled tanh waveshaper (WaveShaper, oversample 4×). <b>Drive 0 = identity curve
+        in the qleebo-dsp.js maths only</b> (tanhSat(x,0)=x, verified in Node oracle tests);
+        the live 4×-oversampled WaveShaper path still resamples, so live drive-0 audio is
+        <b>not claimed bit-identical</b> to its input. This is <b>not</b> ADAA — ADAA lives in
         the native plugin.</p>
       </div>
       <div class="ctl">
         <label>Limiter ceiling <output id="o-ceil">−1.0 dB</output></label>
         <input type="range" id="p-ceil" min="-12" max="0" step="0.1" value="-1">
         <p>Brickwall <b>approximation</b>: DynamicsCompressor (threshold = ceiling, ratio 20:1,
-        attack 1 ms, release 100 ms, knee 0) plus a soft-clip safety that is
-        <b>identity below 0.8×ceiling</b> and asymptotes at the ceiling (sample peak ≤ ceiling;
-        true peak can exceed it — no lookahead here). Clip safety can be bypassed:</p>
+        attack 1 ms, release 100 ms, knee 0) plus a soft-clip safety whose
+        <b>curve maths is identity below 0.8×ceiling</b> (and identity at any level when
+        bypassed) and asymptotes at the ceiling; the live 4×-oversampled WaveShaper still
+        resamples, so that identity is <b>not a live bit-identity claim</b> (sample peak
+        ≤ ceiling by the curve; true peak can exceed it — no lookahead here).
+        Clip safety can be bypassed:</p>
         <button id="clipToggle" class="small" aria-pressed="true">Ceiling clip: on</button>
       </div>
       <div class="ctl">
@@ -261,18 +282,26 @@
     mirroring the qleebo-dsp.js formulas exactly (differential-tested in Node; the library
     process() calls allocate per block, so they cannot run in the audio thread). Amounts are
     smoothed over 64 samples in 8-sample sub-blocks; settled zero is exact identity. If the
-    worklet fails it is bypassed and labelled unavailable — never faked. <span class="pill" id="enhStatus">enhancer: not started</span></p>
+    worklet fails it is bypassed and labelled unavailable — never faked. <span class="pill" id="enhStatus">enhancer: not started — enhancer sliders disabled until the worklet is live</span></p>
     <div class="lab" style="margin-top:12px">
       <div class="ctl"><label>Stereo width (side gain) <output id="o-width">100%</output></label>
         <input type="range" id="p-width" min="0" max="150" step="1" value="100">
         <p>Real M/S side gain after mono-maker. Tier-4 move: blocked from increasing while
-        Tier 0–3 invariants fail (see pink/tier readout).</p></div>
+        Tier 0–3 invariants fail (see pink/tier readout) — enforced on this slider, the drive
+        slider, and the A↔B morph (morph width/drive increases are clamped, other morph
+        parameters still move).</p></div>
       <div class="ctl"><label>Master polarity + phase rotator</label>
         <button id="polBtn" class="small" style="width:100%;margin:6px 0">Polarity: normal</button>
         <button id="rotBtn" class="small" style="width:100%">Measure + engage allpass rotator (200 Hz ×4)</button>
-        <p id="rotRead">Rotator engages only if measured crest improves ≥0.5 dB on the current
-        snapshot and true peak (8-phase Hann sinc radius-192 estimator, edge max(zero-pad, reflect))
-        does not rise; otherwise it stays off. Never dry-blended.</p></div>
+        <p id="rotRead">Preview = engaged DSP: the gate measures the signal at the rotator input
+        (post-width, pre-EQ analysers) through the same 4× 1st-order allpass cascade
+        (200 Hz, IIRFilterNodes with the qleebo-dsp.js coefficients) that engaging switches in.
+        It engages only if measured crest improves ≥0.5 dB on that snapshot and true peak
+        (8-phase Hann sinc radius-192 estimator, edge max(zero-pad, reflect)) does not rise;
+        otherwise it stays off. Never dry-blended. Downstream EQ/glue/enhancer/saturation/
+        limiter/master can still change crest and true peak after the rotator. If this browser
+        has no IIRFilterNode, the rotator is unavailable and stays bypassed — no substitute
+        filter is measured or engaged.</p></div>
       <div class="ctl"><label>Per-band correlation / mono-fold loss</label>
         <p id="bandCorr" style="font-variant-numeric:tabular-nums">start audio + play — measured from processed-chain L/R analysers, pre-A/B-switch (FFT cross-spectrum)</p>
         <p>Mono-bass: mono-maker side high-pass above (verified offline below).</p></div>
@@ -304,20 +333,28 @@
       <div class="ctl"><label>Pink compliance + masking + tiers (snapshot)</label>
         <p id="pinkRead" style="font-variant-numeric:tabular-nums">—</p>
         <p>Corridor deviation report vs −3.01 dB/oct pink (audibility-weighted, 2–5 kHz ×2),
-        Bark masking threshold approximation, Tier 0–3 invariant gate for width/drive.</p>
+        Bark masking threshold approximation, Tier 0–3 invariant gate for width/drive.
+        Tier-0 peak input is measured <b>true peak</b> (qleebo-dsp.js 8-phase estimator on the
+        interior of the processed-chain snapshot, recomputed ~every 4 s for CPU), not sample peak.</p>
         <button id="repairBtn" class="small">Run spectral-repair oracle (generated signal)</button>
         <p id="repairRead"></p></div>
       <div class="ctl"><label>Parameter morph A ↔ B (deterministic)</label>
         <button id="snapA" class="small">Snapshot A</button> <button id="snapB" class="small">Snapshot B</button>
         <input type="range" id="p-morph" min="0" max="100" step="1" value="0" style="width:100%;margin-top:8px">
         <p id="morphRead">Riffusion-inspired interpolation UX, classic DSP underneath: gains
-        interpolate in dB/log domain, endpoints exact. Not a latent/generative model.</p></div>
+        interpolate in dB/log domain, endpoints exact unless the Tier-4 gate is blocking, in
+        which case morph width/drive increases are clamped to their current values (labelled
+        when it happens). Not a latent/generative model.</p></div>
     </div>
   </section>
 
   <section class="card">
-    <h2>AUTO — fully dynamic automatic mixing + mastering</h2>
-    <p class="sub">Best of 8 seeded candidates under declared objective (offline render, seconds-scale on the main thread; a realtime controller exists in qleebo-dsp.js but is not wired on this page) — not a taste guarantee.
+    <h2 id="autoPanel">AUTO — fully dynamic automatic mixing + mastering</h2>
+    <p class="sub"><b>Synthetic-demo only:</b> AUTO runs on fixed generated demo stems (below),
+    not on the demo loop, the mixer channels, or any music file, and its result is
+    <b>not applied</b> to the mixer or master-chain parameters. The result audio itself is kept:
+    audition it direct at the output bus (post-chain, exactly as exported, meters show it) or
+    export it as a 24-bit WAV of that synthetic demo. Best of 8 seeded candidates under declared objective (offline render, seconds-scale on the main thread; a realtime controller exists in qleebo-dsp.js but is not wired on this page) — not a taste guarantee.
     Analyse (LUFS/true-peak/pink/correlation/crest/sibilance; masking in stem ducking) → auto-mix stems
     (FxNorm levels + collision ducking) → auto-master (corrective EQ → mono-bass guard →
     de-ess → JA tape → parallel/OTT/DET → polarity/HP/air/width/space → translation guard → clipper → loudness gain → ceiling enforcement).
@@ -325,7 +362,7 @@
     so never worse by the declared objective. Move log shows delta + reason per move and
     evidence where the engine provides it (missing evidence is labelled; a null margin
     reads “margin not measured”, never invented).
-    Tier 0 ceiling enforced + objective penalty; aesthetic never trades against ceiling. Strength 0 = raw stem sum / bit-identical master bypass.</p>
+    Tier 0 ceiling enforced + objective penalty; aesthetic never trades against ceiling. Strength 0 = raw stem sum / bit-identical master bypass in the offline engine maths (the audition/WAV of that result is still a resampled playback / dithered 24-bit file, not bit-identical audio).</p>
     <div class="lab" style="margin-top:12px">
       <div class="ctl"><label>Target preset</label>
         <select id="autoPreset" style="width:100%">
@@ -346,8 +383,17 @@
         <label>Space <output id="o-mSpace">20%</output></label>
         <input type="range" id="mSpace" min="0" max="100" value="20"></div>
       <div class="ctl"><label>Run on generated demo stems (1.0 s synthetic at 22050 Hz, no music files; readout is for that signal/rate only)</label>
-        <button id="autoBtn" class="primary" style="width:100%">▶ AUTO MIX + MASTER</button>
-        <p id="autoRead" style="font-variant-numeric:tabular-nums">not run yet</p>
+        <button id="autoBtn" class="primary" style="width:100%">▶ AUTO MIX + MASTER (synthetic demo)</button>
+        <div class="row" style="margin-top:8px">
+          <button id="autoAuditionBtn" class="small" disabled>▶ Audition AUTO output</button>
+          <button id="autoExportBtn" class="small" disabled>Export AUTO WAV (24-bit)</button>
+        </div>
+        <p class="note">Audition/export are enabled only after a successful run and use that
+        run's actual result audio (synthetic demo, 22050 Hz) — audition plays it direct to the
+        output bus, bypassing the master chain so you hear the exported signal, not a
+        re-processed one. A failed run clears the previous result and disables both.</p>
+        <p id="autoStatus" class="note">No AUTO output yet.</p>
+        <p id="autoRead" style="font-variant-numeric:tabular-nums">not run yet — no AUTO output to audition or export</p>
         <div id="autoMoves" style="font-size:12px;white-space:pre-wrap"></div></div>
     </div>
   </section>
@@ -374,7 +420,9 @@
     </ol>
     <div class="row">
       <button id="faultBtn" disabled>Analyse current master output</button>
-      <span class="note">Snapshot measurement of what is playing right now. Press Play first —
+      <span class="note">Snapshot measurement of what is playing right now (post-A/B output bus).
+      TP-EXCESS is measured true peak (8-phase estimator) against a fixed −1 dBTP fault target —
+      not sample peak, and not your ceiling/master settings. Press Play first —
       silence is reported as silence, not as “all clear”.</span>
     </div>
     <div id="faultOut" style="margin-top:10px"></div>
@@ -383,11 +431,13 @@
   <section class="card">
     <h2>Build log &amp; memory</h2>
     <p class="sub">Stored in this browser only (localStorage), so your test notes survive a reload
-    on this device. Nothing is uploaded.</p>
+    on this device. Nothing is uploaded. The JSON export below contains log entries only
+    (not the memory note, not audio); AUTO audio export is the separate WAV button in the
+    AUTO panel.</p>
     <label class="note" for="memoryNote">Memory note</label>
     <textarea id="memoryNote" placeholder="e.g. limiter overshoots on kick at −1 dB ceiling, check on phone speaker…"></textarea>
     <div class="row" style="margin:10px 0">
-      <button class="small" id="logExport">Export log JSON</button>
+      <button class="small" id="logExport">Export log JSON (log only, no audio)</button>
       <button class="small" id="logClear">Clear log</button>
       <span class="pill" id="logCount">0 entries</span>
     </div>
@@ -399,6 +449,19 @@
     web approximations are labelled where they occur. Back to the
     <a href="./">mastering workstation</a>.
   </p>
+  <section class="card" id="errorLogPanel" aria-label="Error and correction log">
+    <div class="micro">Error / correction log · stored only in this browser · no audio content logged</div>
+    <h2>Error Log <span class="pill" id="errCount">0 entries</span></h2>
+    <p class="small mut sub">Captures page errors, upload/decode/DSP failures and freeze watchdog gaps (&gt;250 ms frame gap),
+    with timestamp, context and what recovery/fallback was used. Copy or download it and send it to Manager/RETARD if something breaks.</p>
+    <div class="btnrow row">
+      <button class="btn small" id="errCopy" type="button">Copy log</button>
+      <button class="btn small" id="errDownload" type="button">Download log</button>
+      <button class="btn small" id="errClear" type="button">Clear</button>
+      <button class="btn small" id="errTest" type="button">Log test entry</button>
+    </div>
+    <pre id="errList" style="white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto;font-size:12px;opacity:.9">No errors logged.</pre>
+  </section>
 </main>
 
 <script src="qleebo-dsp.js"></script>
@@ -904,8 +967,11 @@ function qleeboWorkletMain() {
             this.vOff[v] = t;
       } else if (m.type === "allOff") {
         var t2 = finiteOr(m.time, 0);
-        for (v = 0; v < VOICE_CAP; v++)
-          if (this.vStage[v] !== 0 && this.vOff[v] === Infinity) this.vOff[v] = t2;
+        for (v = 0; v < VOICE_CAP; v++) {
+          if (this.vStage[v] === 0) continue;
+          if (this.vStart[v] > t2) { this.vStage[v] = 0; this.vEnv[v] = 0; } // cancel not-yet-started
+          else if (this.vOff[v] > t2) this.vOff[v] = t2; // held AND finite scheduled notes release now
+        }
       }
     }
     process(inputs, outputs) {
@@ -1040,6 +1106,14 @@ function updateLatencyPill() {
 }
 updateTransportPill();
 updateLatencyPill();
+function updateEnginePill() {
+  if (!ctx) { $("enginePill").innerHTML = "audio: <b>not started</b>"; return; }
+  const st = ctx.state; // running | suspended | interrupted | closed (browser-dependent)
+  $("enginePill").innerHTML = "audio: <b>" + st + "</b>" +
+    (st === "running" ? "" : " — not running; press Resume Audio");
+  $("srPill").innerHTML = "sample rate: <b>" + ctx.sampleRate + " Hz</b>";
+  $("startBtn").textContent = st === "running" ? "Audio running" : "▶ Resume Audio (" + st + ")";
+}
 
 /* ---------- audio graph ---------- */
 function buildMonoMaker(c, freq) {
@@ -1060,7 +1134,7 @@ function buildMonoMaker(c, freq) {
   return { input, output: merge, sideHP };
 }
 const satK = driveDb => driveDb <= 0 ? 0 : 0.4 + driveDb / 6;
-function tanhCurve() { return Q.makeTanhCurve(satK(P.drive), 1024); } // drive 0 = identity curve
+function tanhCurve() { return Q.makeTanhCurve(satK(P.drive), 1024); } // drive 0 = identity CURVE maths; live 4x WaveShaper resampling is not bit-identity
 function ceilingCurve(ceilingDb) { return Q.makeCeilingCurve(ceilingDb, clipOn, 0.5, 2048); }
 function buildWidth(c) {
   const input = c.createGain(); input.channelCount = 2; input.channelCountMode = "explicit";
@@ -1076,9 +1150,11 @@ function buildWidth(c) {
   return { input, output: merge, side };
 }
 async function startAudio() {
-  if (ctx) { await ctx.resume(); return; }
+  if (ctx) { await ctx.resume(); updateEnginePill(); return; }
   ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
   const c = ctx;
+  c.onstatechange = () => { updateEnginePill(); logEvent("audio", "context state: " + c.state); };
+  if (c.state !== "running") { try { await c.resume(); } catch (e) {} }
   nodes.mixBus = c.createGain(); nodes.mixBus.channelCount = 2; nodes.mixBus.channelCountMode = "explicit";
   nodes.preAnalyser = c.createAnalyser(); nodes.preAnalyser.fftSize = 2048;
   nodes.mixBus.connect(nodes.preAnalyser);
@@ -1113,11 +1189,30 @@ async function startAudio() {
   nodes.outBus.connect(nodes.outAnalyser);
   nodes.width = buildWidth(c);
   nodes.rotIn = c.createGain(); nodes.rotOut = c.createGain();
+  // Gate tap = rotator input, so the preview measures the exact signal the
+  // engaged rotator will process (previously post-master, a different signal).
+  nodes.rotSplit = c.createChannelSplitter(2);
+  nodes.rotAnL = c.createAnalyser(); nodes.rotAnL.fftSize = 2048;
+  nodes.rotAnR = c.createAnalyser(); nodes.rotAnR.fftSize = 2048;
+  nodes.rotIn.connect(nodes.rotSplit);
+  nodes.rotSplit.connect(nodes.rotAnL, 0); nodes.rotSplit.connect(nodes.rotAnR, 1);
   nodes.rotBypass = c.createGain(); nodes.rotWet = c.createGain(); nodes.rotWet.gain.value = 0;
   nodes.rotIn.connect(nodes.rotBypass); nodes.rotBypass.connect(nodes.rotOut);
-  let rotNode = nodes.rotIn;
-  for (let i = 0; i < 4; i++) { const ap = c.createBiquadFilter(); ap.type = "allpass"; ap.frequency.value = 200; ap.Q.value = 0.7071; rotNode.connect(ap); rotNode = ap; }
-  rotNode.connect(nodes.rotWet); nodes.rotWet.connect(nodes.rotOut);
+  // Engaged DSP = preview DSP: Q.allpassRotator is a 1st-order allpass cascade
+  // y = a*x + x1 - a*y1, a=(tan(pi*fc/sr)-1)/(tan(pi*fc/sr)+1). An IIRFilterNode
+  // with feedforward [a,1], feedback [1,a] is that exact recurrence; a biquad
+  // allpass (2nd-order, different transfer function) is NOT used. No IIRFilterNode
+  // => rotator unavailable/bypassed, labelled, never a substitute filter.
+  nodes.rotAvailable = false;
+  if (typeof c.createIIRFilter === "function") {
+    try {
+      const rt = Math.tan(Math.PI * 200 / c.sampleRate), ra = (rt - 1) / (rt + 1);
+      let rotNode = nodes.rotIn;
+      for (let i = 0; i < 4; i++) { const ap = c.createIIRFilter([ra, 1], [1, ra]); rotNode.connect(ap); rotNode = ap; }
+      rotNode.connect(nodes.rotWet); nodes.rotAvailable = true;
+    } catch (e) { nodes.rotAvailable = false; }
+  }
+  nodes.rotWet.connect(nodes.rotOut);
   nodes.enhIn = c.createGain(); nodes.enhOut = c.createGain(); nodes.enhBypass = c.createGain();
   nodes.enhIn.connect(nodes.enhBypass); nodes.enhBypass.connect(nodes.enhOut);
   nodes.pol = c.createGain();
@@ -1142,10 +1237,8 @@ async function startAudio() {
   applyChannelGains(); applyParams();
   // Enable the UI first; the lead worklet loads after and must never block the page.
   leadEngine = "fallback";
-  $("enginePill").innerHTML = "audio: <b>running</b>";
-  $("srPill").innerHTML = "sample rate: <b>" + c.sampleRate + " Hz</b>";
+  updateEnginePill(); // pill/button read ctx.state, updated again on every statechange
   ["toneBtn","playBtn","stopBtn","abBtn","faultBtn"].forEach(id => $(id).disabled = false);
-  $("startBtn").textContent = "Audio running";
   logEvent("audio", "started at " + c.sampleRate + " Hz");
   requestAnimationFrame(drawLoop);
   updateLatencyPill();
@@ -1168,7 +1261,7 @@ async function startAudio() {
       leadWorklet.onprocessorerror = function () {
         leadEngine = "fallback"; leadWorklet = null;
         $("leadEngineNote").textContent = "Lead voice: PolyBLEP processor errored after load, " +
-          "so the lead is now a native sawtooth oscillator — NOT PolyBLEP, labelled here.";
+          "so the lead is now a native sawtooth oscillator — NOT PolyBLEP, labelled here. Key release still releases the note (gain envelope).";
         logEvent("audio", "lead processor error; native sawtooth fallback, labelled in UI");
       };
       leadEngine = "polyblep";
@@ -1179,7 +1272,7 @@ async function startAudio() {
     } catch (err) {
       leadEngine = "fallback";
       $("leadEngineNote").textContent = "Lead voice: PolyBLEP node failed to construct (" + err.message +
-        "), so the lead is a native sawtooth oscillator — NOT PolyBLEP, labelled here.";
+        "), so the lead is a native sawtooth oscillator — NOT PolyBLEP, labelled here. Key release still releases the note (gain envelope).";
       logEvent("audio", "lead node failed (" + err.message + "); native sawtooth fallback, labelled in UI");
     }
     try {
@@ -1198,27 +1291,31 @@ async function startAudio() {
         enhWorklet = null; enhRing = null;
         enhTransportState = "unavailable"; updateTransportPill();
         nodes.enhBypass.gain.setTargetAtTime(1, c.currentTime, 0.01);
-        $("enhStatus").innerHTML = "enhancer: <b>unavailable — bypassed</b> (processor error after load)";
+        setEnhSlidersEnabled(false);
+        $("enhStatus").innerHTML = "enhancer: <b>unavailable — bypassed</b> (processor error after load) — sliders disabled";
         logEvent("audio", "enhancer processor error; bypass restored, transport claim revoked");
       };
       nodes.enhBypass.gain.value = 0;
       enhTransportState = enhRing ? "spsc" : "postmessage";
-      sendEnhParams();
-      $("enhStatus").innerHTML = "enhancer: <b>worklet live (allocation-free in-place modal/JA, declared latency 0 samples)</b>";
+      sendEnhParams(); setEnhSlidersEnabled(true);
+      $("enhStatus").innerHTML = "enhancer: <b>worklet live (allocation-free in-place modal/JA, declared latency 0 samples)</b> — sliders enabled";
       logEvent("audio", "membrane+magnet enhancer worklet loaded; control transport: " + transportLabel());
     } catch (err) {
       enhWorklet = null; enhRing = null; enhTransportState = "unavailable";
-      $("enhStatus").innerHTML = "enhancer: <b>unavailable — bypassed</b> (" + err.message + ")";
+      setEnhSlidersEnabled(false);
+      $("enhStatus").innerHTML = "enhancer: <b>unavailable — bypassed</b> (" + err.message + ") — sliders disabled";
       logEvent("audio", "enhancer unavailable, bypassed honestly: " + err.message);
     }
   } else {
     leadEngine = "fallback";
     $("leadEngineNote").textContent = "Lead voice: AudioWorklet unavailable in this browser (" +
       workletErr.message + "), so the lead is a native sawtooth oscillator — NOT PolyBLEP. " +
+      "Key release still releases the note (gain envelope). " +
       "The PolyBLEP maths is still verified offline below; the native plugin always uses the real thing.";
     enhTransportState = "unavailable";
+    setEnhSlidersEnabled(false);
     $("enhStatus").innerHTML = "enhancer: <b>unavailable — bypassed</b> (worklet module failed: " +
-      workletErr.message + ")";
+      workletErr.message + ") — sliders disabled";
     logEvent("audio", "AudioWorklet module failed (" + workletErr.message +
       "); lead native-saw fallback + enhancer bypass, both labelled in UI");
   }
@@ -1327,7 +1424,8 @@ $("holdReset").onclick = () => { peakHold = 0; };
 /* ---------- phase / enhancer / pink / morph UI ---------- */
 $("clipToggle").onclick = () => {
   clipOn = !clipOn;
-  $("clipToggle").textContent = "Ceiling clip: " + (clipOn ? "on" : "off (bypassed, identity)");
+  $("clipToggle").textContent = "Ceiling clip: " + (clipOn ? "on" :
+    "off (bypassed, identity curve — live 4× resampling still in path)");
   $("clipToggle").setAttribute("aria-pressed", clipOn);
   if (ctx) nodes.clip.curve = ceilingCurve(P.ceil);
   logEvent("chain", "ceiling clip " + (clipOn ? "on" : "bypassed"));
@@ -1346,13 +1444,21 @@ $("rotBtn").onclick = () => {
     $("rotRead").textContent = "Rotator off (bypass).";
     return;
   }
-  const bl = bufOf(nodes.anL), br = bufOf(nodes.anR);
-  nodes.anL.getFloatTimeDomainData(bl); nodes.anR.getFloatTimeDomainData(br);
+  if (!nodes.rotAvailable) {
+    $("rotRead").textContent = "Rotator unavailable in this browser (no IIRFilterNode for the " +
+      "exact 1st-order allpass cascade) — bypassed; no substitute filter measured or engaged.";
+    logEvent("phase", "rotator unavailable: no IIRFilterNode, bypassed honestly");
+    return;
+  }
+  const bl = bufOf(nodes.rotAnL), br = bufOf(nodes.rotAnR);
+  nodes.rotAnL.getFloatTimeDomainData(bl); nodes.rotAnR.getFloatTimeDomainData(br);
   const g = Q.evaluateRotator(bl, br, ctx.sampleRate, 200);
-  if (g.crestBeforeDb == null) { $("rotRead").textContent = "No signal to measure — play the loop first. Rotator stays off."; return; }
-  $("rotRead").textContent = "Measured on snapshot: crest " + g.crestBeforeDb.toFixed(2) + " → " +
+  if (g.crestBeforeDb == null) { $("rotRead").textContent = "No signal at rotator input to measure — play the loop first. Rotator stays off."; return; }
+  $("rotRead").textContent = "Measured at rotator input (post-width, pre-EQ) through the same " +
+    "4× 1st-order allpass cascade that engaging switches in: crest " + g.crestBeforeDb.toFixed(2) + " → " +
     g.crestAfterDb.toFixed(2) + " dB (Δ " + g.deltaDb.toFixed(2) + " dB), TP " + g.tpBeforeDb.toFixed(2) +
-    " → " + g.tpAfterDb.toFixed(2) + " dBTP. " + (g.engage ? "Gate passed — rotator engaged." :
+    " → " + g.tpAfterDb.toFixed(2) + " dBTP at the rotator output (downstream chain can change " +
+    "both again). " + (g.engage ? "Gate passed — rotator engaged." :
     "Gate failed (needs Δcrest ≥0.5 dB, TP not rising) — rotator stays OFF.");
   if (g.engage) {
     rotatorOn = true;
@@ -1366,11 +1472,15 @@ const ENH_UI = [["memF", v => Math.round(v) + " Hz", 1], ["memAmt", v => Math.ro
   ["pinkAmt", v => Math.round(v * 100) + "%", 0.01], ["jaAmt", v => v.toFixed(2), 1],
   ["jaBias", v => v.toFixed(2), 1], ["jaAsym", v => v.toFixed(2), 1]];
 ENH_UI.forEach(([key, fmt, scale]) => {
+  $("p-" + key).disabled = true; // dead until the enhancer worklet is actually live
   $("p-" + key).addEventListener("input", e => {
     ENH[key] = parseFloat(e.target.value) * scale;
     $("o-" + key).textContent = fmt(ENH[key]); sendEnhParams();
   });
 });
+function setEnhSlidersEnabled(on) {
+  ENH_UI.forEach(([key]) => { $("p-" + key).disabled = !on; });
+}
 function playBuffer(samples, gainDb, label) {
   if (!ctx) { logEvent("audio", label + ": start audio first"); return; }
   const buf = ctx.createBuffer(1, samples.length, ctx.sampleRate);
@@ -1381,7 +1491,8 @@ function playBuffer(samples, gainDb, label) {
   logEvent("audio", label);
 }
 $("pinkBtn").onclick = () => {
-  if (!ctx) return;
+  if (!ctx) { $("pinkRead").textContent = "Start Audio first — seeded pink ruler not played.";
+    logEvent("audio", "pink ruler pressed before Start Audio: nothing played"); return; }
   const pink = Q.pinkNoise(ctx.sampleRate * 4, 1337, ctx.sampleRate);
   const comp = Q.pinkCompliance(pink, ctx.sampleRate);
   playBuffer(pink, -8, "seeded pink ruler seed 1337, slope " + comp.slopeDbOct.toFixed(2) + " dB/oct, score " + comp.score.toFixed(0));
@@ -1389,7 +1500,11 @@ $("pinkBtn").onclick = () => {
     " dB/oct (reference −3.01), compliance " + comp.score.toFixed(0) + "/100, corridor RMS " +
     comp.rmsDevDb.toFixed(2) + " dB, smiley " + comp.smileyDb.toFixed(1) + " dB.";
 };
-$("ksBtn").onclick = () => { if (ctx) playBuffer(Q.karplusStrong(220, ctx.sampleRate, 2, 42, 1.5), -6, "Karplus-Strong 220 Hz waveguide tone"); };
+$("ksBtn").onclick = () => {
+  if (!ctx) { $("pinkRead").textContent = "Start Audio first — Karplus-Strong tone not played.";
+    logEvent("audio", "Karplus-Strong pressed before Start Audio: nothing played"); return; }
+  playBuffer(Q.karplusStrong(220, ctx.sampleRate, 2, 42, 1.5), -6, "Karplus-Strong 220 Hz waveguide tone");
+};
 $("repairBtn").onclick = () => {
   const sr = 48000, src = new Float64Array(sr);
   for (let i = 0; i < sr; i++) src[i] = 0.4 * Math.sin(2 * Math.PI * 440 * i / sr);
@@ -1406,14 +1521,27 @@ $("repairBtn").onclick = () => {
 const MORPH_SPEC = { trim:"db", mono:"log", mud:"db", pres:"db", air:"db", glue:"db", drive:"db", ceil:"db", master:"db", width:"log" };
 $("snapA").onclick = () => { morphA = Object.assign({}, P); $("morphRead").textContent = "Snapshot A stored."; };
 $("snapB").onclick = () => { morphB = Object.assign({}, P); $("morphRead").textContent = "Snapshot B stored. Move the morph slider."; };
+let _morphTierLogged = false;
 $("p-morph").addEventListener("input", e => {
   if (!morphA || !morphB) { $("morphRead").textContent = "Store snapshots A and B first."; return; }
   const t = parseFloat(e.target.value) / 100;
   const m = Q.morphParams(morphA, morphB, t, MORPH_SPEC);
+  // Tier-4 gate applies to morph too: width/drive increases are clamped to
+  // their current values while Tier 0-3 fail (decreases + other params move).
+  const tierClamped = [];
+  if (!tierState.tier4Allowed) ["width", "drive"].forEach(k => {
+    if (m[k] > P[k]) { m[k] = P[k]; tierClamped.push(k); }
+  });
   Object.assign(P, m);
   PARAM_UI.forEach(([key, fmt]) => { $("p-" + key).value = P[key]; $("o-" + key).textContent = fmt(P[key]); });
   applyParams();
-  $("morphRead").textContent = "Morph " + Math.round(t * 100) + "% A→B (dB/log-domain interpolation, endpoints exact).";
+  $("morphRead").textContent = "Morph " + Math.round(t * 100) + "% A→B (dB/log-domain interpolation" +
+    (tierClamped.length ? "; Tier-4 blocked: " + tierClamped.join("/") +
+      " increase clamped to current value — " + tierState.failures.join("; ") : ", endpoints exact") + ").";
+  if (tierClamped.length && !_morphTierLogged) {
+    _morphTierLogged = true;
+    logEvent("tier", "Tier-4 morph " + tierClamped.join("/") + " increase blocked: " + tierState.failures.join("; "));
+  } else if (!tierClamped.length) _morphTierLogged = false;
 });
 let meterTick = 0;
 function updatePhasePinkMeters() {
@@ -1430,9 +1558,19 @@ function updatePhasePinkMeters() {
   for (let i = 0; i < bl.length; i++) mono[i] = (bl[i] + br[i]) / 2;
   const comp = Q.pinkCompliance(mono, ctx.sampleRate);
   const corr = Q.correlation(bl, br), monoLoss = Q.monoLossDb(bl, br);
-  let peak = 0, dc = 0;
-  for (let i = 0; i < bl.length; i++) { peak = Math.max(peak, Math.abs(bl[i]), Math.abs(br[i])); dc += mono[i]; }
-  tierState = Q.evaluateTiers({ tpDb: lin2db(peak), ceilingDb: P.ceil, dcDb: lin2db(Math.abs(dc / bl.length)),
+  let dc = 0;
+  for (let i = 0; i < bl.length; i++) dc += mono[i];
+  // Tier-0 input is measured TRUE peak (8-phase estimator), not sample peak.
+  // Interior slice avoids the estimator's abrupt-edge extension on a snapshot
+  // buffer. The estimator is the expensive part (~40 ms for this snapshot on
+  // the build VM), so it recomputes on every 4th ~1 Hz meter tick (~every 4 s)
+  // and the cached value gates in between — labelled in the readout.
+  const _tpTick = (updatePhasePinkMeters._tpTick = (updatePhasePinkMeters._tpTick || 0) + 1);
+  if (updatePhasePinkMeters._tpDb == null || _tpTick % 4 === 0)
+    updatePhasePinkMeters._tpDb =
+      Q.truePeakDb([bl.slice(256, bl.length - 256), br.slice(256, br.length - 256)]);
+  const tpDb = updatePhasePinkMeters._tpDb;
+  tierState = Q.evaluateTiers({ tpDb: tpDb, ceilingDb: P.ceil, dcDb: lin2db(Math.abs(dc / bl.length)),
     corr: corr, monoLossDb: monoLoss, pinkRmsDb: comp.rmsDevDb });
   if (comp.score != null) {
     const bp = Q.bandPowersDb(mono, ctx.sampleRate);
@@ -1440,13 +1578,40 @@ function updatePhasePinkMeters() {
     $("pinkRead").textContent = "Snapshot: pink score " + comp.score.toFixed(0) + "/100, slope " +
       comp.slopeDbOct.toFixed(2) + " dB/oct, corridor RMS " + comp.rmsDevDb.toFixed(1) + " dB, smiley " +
       comp.smileyDb.toFixed(1) + " dB" + (comp.smiley ? " (SMILEY)" : "") + "; masking threshold @1k " +
-      thr[10].toFixed(0) + " dB (relative, Bark approx); tiers: " +
+      thr[10].toFixed(0) + " dB (relative, Bark approx); Tier-0 true peak " + tpDb.toFixed(2) +
+      " dBTP (recomputed ~every 4 s) vs ceiling " + P.ceil.toFixed(1) + " dB; tiers: " +
       (tierState.tier4Allowed ? "Tier 0–3 pass, width/drive allowed" : "BLOCKED — " + tierState.failures.join("; ")) +
       " (processed chain, pre-A/B-switch)";
   }
 }
 
 /* ---------- voices ---------- */
+/* Every loop voice (kick/hat/bass/chords/click) and fallback lead note is
+   registered here so Stop can silence notes already scheduled inside the
+   120 ms lookahead horizon, not just clear the timer. */
+const scheduledVoices = new Set();
+const fallbackVoices = new Map(); // freq -> Set of {src,gain,held}
+function trackVoice(src, gain, onEnded) {
+  const v = { src: src, gain: gain };
+  scheduledVoices.add(v);
+  src.onended = () => { scheduledVoices.delete(v); if (onEnded) onEnded(); };
+  return v;
+}
+function silenceVoice(v, t) {
+  try {
+    const p = v.gain.gain;
+    if (p.cancelAndHoldAtTime) { p.cancelAndHoldAtTime(t); p.linearRampToValueAtTime(0, t + 0.01); }
+    else { p.cancelScheduledValues(t); p.setValueAtTime(0, t); }
+  } catch (e) {}
+  try { v.src.stop(t + 0.05); } catch (e) {}
+}
+function stopScheduledVoices() {
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  scheduledVoices.forEach(v => silenceVoice(v, t));
+  scheduledVoices.clear();
+  fallbackVoices.clear();
+}
 function leadNoteOn(freq, dur, vel, when) {
   if (!ctx) return;
   const start = when || ctx.currentTime;
@@ -1461,12 +1626,22 @@ function leadNoteOn(freq, dur, vel, when) {
     g.gain.setTargetAtTime(0.2 * (vel || 0.8), start + 0.005, 0.08);
     g.gain.setTargetAtTime(0, start + d, 0.04);
     o.connect(g); g.connect(chanNodes.lead.input); o.start(start); o.stop(start + d + 0.4);
+    const voice = { src: o, gain: g, held: !dur };
+    if (!fallbackVoices.has(freq)) fallbackVoices.set(freq, new Set());
+    fallbackVoices.get(freq).add(voice);
+    trackVoice(o, g, () => { const set = fallbackVoices.get(freq); if (set) set.delete(voice); });
   }
 }
 function leadNoteOff(freq) {
   if (!ctx) return;
-  if (leadEngine === "polyblep" && leadWorklet)
+  if (leadEngine === "polyblep" && leadWorklet) {
     leadWorklet.port.postMessage({ type:"off", freq:freq, time:ctx.currentTime });
+  } else {
+    // Fallback key release is real: held native-saw voices at this freq get a
+    // gain release now instead of ringing out their fixed envelope.
+    const set = fallbackVoices.get(freq);
+    if (set) Array.from(set).forEach(v => { if (v.held) silenceVoice(v, ctx.currentTime); });
+  }
 }
 let noiseBuf = null;
 function getNoise() {
@@ -1482,14 +1657,14 @@ function kick(t) {
   const o = ctx.createOscillator(), g = ctx.createGain();
   o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.11);
   g.gain.setValueAtTime(0.95, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
-  o.connect(g); g.connect(chanNodes.kick.input); o.start(t); o.stop(t + 0.3);
+  o.connect(g); g.connect(chanNodes.kick.input); o.start(t); o.stop(t + 0.3); trackVoice(o, g);
 }
 function hat(t, open) {
   const src = ctx.createBufferSource(); src.buffer = getNoise();
   const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 8000;
   const g = ctx.createGain(), dur = open ? 0.22 : 0.05;
   g.gain.setValueAtTime(open ? 0.20 : 0.26, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  src.connect(hp); hp.connect(g); g.connect(chanNodes.kick.input); src.start(t); src.stop(t + dur + 0.02);
+  src.connect(hp); hp.connect(g); g.connect(chanNodes.kick.input); src.start(t); src.stop(t + dur + 0.02); trackVoice(src, g);
 }
 function bassNote(t, midi, dur) {
   const o = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
@@ -1498,7 +1673,7 @@ function bassNote(t, midi, dur) {
   lp.frequency.exponentialRampToValueAtTime(220, t + dur); lp.Q.value = 4;
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.55, t + 0.005);
   g.gain.setTargetAtTime(0, t + dur * 0.7, 0.03);
-  o.connect(lp); lp.connect(g); g.connect(chanNodes.bass.input); o.start(t); o.stop(t + dur + 0.15);
+  o.connect(lp); lp.connect(g); g.connect(chanNodes.bass.input); o.start(t); o.stop(t + dur + 0.15); trackVoice(o, g);
 }
 function chord(t, midis, dur) {
   midis.forEach(m => {
@@ -1506,14 +1681,14 @@ function chord(t, midis, dur) {
     o.type = "triangle"; o.frequency.value = midiFreq(m);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.16, t + 0.03);
     g.gain.setTargetAtTime(0, t + dur * 0.75, 0.09);
-    o.connect(g); g.connect(chanNodes.chords.input); o.start(t); o.stop(t + dur + 0.4);
+    o.connect(g); g.connect(chanNodes.chords.input); o.start(t); o.stop(t + dur + 0.4); trackVoice(o, g);
   });
 }
 function click(t, accent) {
   const o = ctx.createOscillator(), g = ctx.createGain();
   o.frequency.value = accent ? 2000 : 1400;
   g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
-  o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.06);
+  o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.06); trackVoice(o, g);
 }
 
 /* ---------- transport: lookahead scheduler ---------- */
@@ -1552,12 +1727,14 @@ $("playBtn").onclick = () => {
   logEvent("transport", "play at " + bpm() + " BPM");
 };
 $("stopBtn").onclick = () => {
-  if (!playing) return;
+  const wasPlaying = playing;
   playing = false; clearInterval(schedTimer); stepQueue.length = 0;
-  if (leadWorklet) leadWorklet.port.postMessage({ type:"allOff", time:ctx.currentTime });
+  stopScheduledVoices(); // silence kick/hat/bass/chords/click/fallback-lead already scheduled
+  if (ctx && leadWorklet) leadWorklet.port.postMessage({ type:"allOff", time:ctx.currentTime });
   $("playBtn").classList.remove("on"); $("playBtn").textContent = "▶ Play loop";
   $("barBeat").textContent = "– . –"; paintPlayhead(-1);
-  logEvent("transport", "stop");
+  logEvent("transport", wasPlaying ? "stop — scheduled notes silenced" :
+    "stop — loop was not playing; scheduled/held notes silenced");
 };
 $("metroBtn").onclick = () => {
   metroOn = !metroOn;
@@ -1569,10 +1746,10 @@ $("bpm").addEventListener("change", () => logEvent("transport", "BPM set to " + 
 let _prevStep = -1;
 function paintPlayhead(step) {
   if (step === _prevStep) return;
-  SEQ_ROWS.forEach((row, r) => {
-    if (_prevStep >= 0) seqCells[r][_prevStep].classList.remove("now");
-    seqCells[r][step].classList.add("now");
-  });
+  if (_prevStep >= 0)
+    SEQ_ROWS.forEach((row, r) => seqCells[r][_prevStep].classList.remove("now"));
+  if (step >= 0) // step -1 = clear only (Stop); never index seqCells[r][-1]
+    SEQ_ROWS.forEach((row, r) => seqCells[r][step].classList.add("now"));
   _prevStep = step;
 }
 
@@ -1657,9 +1834,12 @@ $("faultBtn").onclick = () => {
     total += e; if (f >= 3000 && f <= 8000) harsh += e;
   }
   const harshPct = total > 0 ? harsh / total * 100 : 0;
+  const tpDb = Q.truePeakDb([bl.slice(256, bl.length - 256), br.slice(256, br.length - 256)]);
   const faults = [];
-  if (lin2db(peak) > -1) faults.push(["TP-EXCESS", "sample peak " + lin2db(peak).toFixed(2) +
-    " dBFS exceeds −1 dB ceiling target (sample peak, not true peak). Correct: lower ceiling or trim, then re-measure."]);
+  if (tpDb > -1) faults.push(["TP-EXCESS", "measured true peak " + tpDb.toFixed(2) +
+    " dBTP exceeds the fixed −1 dBTP fault target (true peak via 8-phase estimator, interior of " +
+    "snapshot; sample peak " + lin2db(peak).toFixed(2) + " dBFS; target is not your ceiling/master " +
+    "settings). Correct: lower ceiling or trim, then re-measure."]);
   if (corr < 0) faults.push(["PHASE-INVERT", "L/R correlation " + corr.toFixed(2) +
     " is negative. Correct: check polarity/width, raise mono-maker frequency."]);
   if (monoLoss > 3) faults.push(["MONO-LOSS", "mono fold-down loses " + monoLoss.toFixed(1) +
@@ -1670,7 +1850,8 @@ $("faultBtn").onclick = () => {
     " dBFS. Correct: high-pass the source; saturation drive can add DC."]);
   if (crest < 4) faults.push(["CREST-LOSS", "crest factor only " + crest.toFixed(1) +
     " dB. Correct: ease glue threshold / drive; dynamics are being flattened."]);
-  const summary = "peak " + lin2db(peak).toFixed(2) + " dBFS, RMS " + lin2db(rms).toFixed(1) +
+  const summary = "sample peak " + lin2db(peak).toFixed(2) + " dBFS, true peak " + tpDb.toFixed(2) +
+    " dBTP, RMS " + lin2db(rms).toFixed(1) +
     " dBFS, crest " + crest.toFixed(1) + " dB, correlation " + corr.toFixed(2) +
     ", mono loss " + monoLoss.toFixed(1) + " dB, 3–8 kHz energy " + harshPct.toFixed(0) + "%";
   if (!faults.length) {
@@ -1827,7 +2008,7 @@ const TESTS = [
       const ok = x.every(v=>Q.tanhSat(v,0)===v) && Q.ceilingClip(0.5,-1,true)===0.5 &&
         Q.createModalBank({sr:48000,f0:110,t60:0.6,wet:0}).process(x).every((v,i)=>v===x[i]) &&
         Q.createJilesAtherton({sr:48000,drive:0}).process(x).every((v,i)=>v===x[i]);
-      return { pass: ok, meas: "drive/amount 0 bit-identical for tanh sat, membrane, JA; ceiling identity below knee. Full oracle suite: node website/tests/qleebo-dsp.test.mjs" };
+      return { pass: ok, meas: "qleebo-dsp.js maths only: drive/amount 0 bit-identical for tanhSat, membrane, JA; ceilingClip identity below knee. NOT a live-chain claim — the live drive/ceiling WaveShapers oversample 4× and resample even at drive 0 / clip bypassed. Full oracle suite: node website/tests/qleebo-dsp.test.mjs" };
     } },
   { id:"pink", name:"Seeded pink ruler slope + compliance (qleebo-dsp.js)",
     run: async () => {
@@ -1881,36 +2062,137 @@ $("verifyBtn").onclick = async () => {
 };
 logEvent("page", "QLEEBO DAW loaded");
 
-/* AUTO engine panel wiring (generated demo stems only) */
+/* AUTO engine panel wiring (generated synthetic demo stems only; result kept
+   for audition/export, never applied to mixer/chain parameters) */
 (function(){
   var btn=document.getElementById('autoBtn'); if(!btn||!window.QLEEBO_DSP) return;
+  var auditionBtn=document.getElementById('autoAuditionBtn');
+  var exportBtn=document.getElementById('autoExportBtn');
+  var statusEl=document.getElementById('autoStatus');
+  var autoResult=null, autoAuditionSrc=null;
+  function setAutoResult(r,sr,preset){
+    autoResult=r?{L:r.L,R:r.R,sr:sr,preset:preset}:null;
+    if(auditionBtn) auditionBtn.disabled=!autoResult;
+    if(exportBtn) exportBtn.disabled=!autoResult;
+  }
   ['autoStrength','mWarmth','mAir','mPunch','mSpace'].forEach(function(id){
     var el=document.getElementById(id), out=document.getElementById('o-'+id);
     if(el&&out) el.addEventListener('input',function(){out.textContent=el.value+'%';});
   });
+  if(auditionBtn) auditionBtn.addEventListener('click',function(){
+    if(!autoResult){ statusEl.textContent='Run AUTO first — no AUTO output to audition.'; return; }
+    if(!ctx){ statusEl.textContent='Start Audio first — AUTO output kept, not played yet. '+
+      'Audition plays the synthetic-demo result direct to the output bus (post-chain, as exported).';
+      logEvent('auto','audition pressed before Start Audio: nothing played'); return; }
+    try{ if(autoAuditionSrc) autoAuditionSrc.stop(); }catch(e){}
+    var buf=ctx.createBuffer(2,autoResult.L.length,autoResult.sr);
+    buf.copyToChannel(Float32Array.from(autoResult.L),0);
+    buf.copyToChannel(Float32Array.from(autoResult.R),1);
+    autoAuditionSrc=ctx.createBufferSource(); autoAuditionSrc.buffer=buf;
+    autoAuditionSrc.connect(nodes.outBus); autoAuditionSrc.start();
+    statusEl.textContent='Auditioning AUTO output: synthetic demo, '+(autoResult.L.length/autoResult.sr).toFixed(1)+
+      ' s at '+autoResult.sr+' Hz, direct to output bus (master chain bypassed for audition, '+
+      'so this is the exported signal). Not applied to the loop/mixer/chain.';
+    logEvent('auto','auditioning synthetic-demo AUTO output direct to output bus ('+autoResult.sr+' Hz)');
+  });
+  if(exportBtn) exportBtn.addEventListener('click',function(){
+    if(!autoResult){ statusEl.textContent='Run AUTO first — no AUTO output to export.'; return; }
+    var wav=window.QLEEBO_DSP.encodeWav24Data(autoResult.L,autoResult.R,autoResult.sr,42);
+    var blob=new Blob([wav],{type:'audio/wav'});
+    var a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);
+    a.download='qleebo-auto-synthetic-demo-'+autoResult.preset+'-'+autoResult.sr+'hz.wav';
+    a.click(); setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
+    statusEl.textContent='Exported AUTO WAV: 24-bit, synthetic demo only, '+autoResult.sr+
+      ' Hz, preset '+autoResult.preset+' — this is not a render of the demo loop or any music file.';
+    logEvent('auto','exported synthetic-demo AUTO WAV 24-bit '+autoResult.sr+' Hz preset '+autoResult.preset);
+  });
   btn.addEventListener('click',function(){
    try{
     var Q=window.QLEEBO_DSP, sr=22050, N=sr;
+    var preset=document.getElementById('autoPreset').value;
     function tone(f,a){var x=new Float64Array(N);for(var i=0;i<N;i++)x[i]=a*Math.sin(2*Math.PI*f*i/sr)*(0.7+0.3*Math.sin(2*Math.PI*2*i/sr));return x;}
     function mix(a,b){var y=new Float64Array(N);for(var i=0;i<N;i++)y[i]=a[i]+b[i];return y;}
     var stems=[
       {name:'vocal',L:tone(1000,0.22),R:tone(1000,0.22),priority:10},
       {name:'synth',L:mix(tone(1000,0.3),tone(250,0.18)),R:mix(tone(1000,0.3),tone(250,0.18)),priority:1},
       {name:'drums',L:tone(120,0.28),R:tone(120,0.28),priority:5}];
-    var r=Q.autoMixStems(stems,sr,{preset:document.getElementById('autoPreset').value,
-      targetLufs:Q.AUTO_TARGETS[document.getElementById('autoPreset').value].lufs,
-      ceilingDb:Q.AUTO_TARGETS[document.getElementById('autoPreset').value].ceilingDb,
+    var r=Q.autoMixStems(stems,sr,{preset:preset,
+      targetLufs:Q.AUTO_TARGETS[preset].lufs,
+      ceilingDb:Q.AUTO_TARGETS[preset].ceilingDb,
       seed:42,strength:document.getElementById('autoStrength').value/100,
       macros:{warmth:document.getElementById('mWarmth').value/100,air:document.getElementById('mAir').value/100,
               punch:document.getElementById('mPunch').value/100,space:document.getElementById('mSpace').value/100}});
+    setAutoResult(r,sr,preset);
     document.getElementById('autoRead').textContent=formatAutoReadout(r,sr,N/sr);
     document.getElementById('autoMoves').textContent=r.moves.map(formatAutoMove).join('\n');
+    statusEl.textContent='AUTO output ready (synthetic demo, '+sr+' Hz): audition or export WAV above. '+
+      'Not applied to the demo loop, mixer, or master-chain parameters.';
+    logEvent('auto','AUTO synthetic-demo run preset '+preset+' at '+sr+' Hz: '+
+      formatAutoReadout(r,sr,N/sr)+' | output kept for audition/WAV export, not applied to loop/mixer/chain');
    }catch(err){
     // Fail loud, clear stale results: a previous run must not pose as this one.
+    setAutoResult(null,0,null);
     document.getElementById('autoRead').textContent='AUTO failed: '+(err&&err.message?err.message:String(err));
     document.getElementById('autoMoves').textContent='';
+    statusEl.textContent='AUTO failed — previous output cleared; audition/export disabled.';
+    logEvent('auto','AUTO synthetic-demo run failed: '+(err&&err.message?err.message:String(err)));
    }
   });
+})();
+</script>
+<script>
+/* Error/correction log wiring (both pages). Pure store: QLEEBO_DSP.createErrorLog. */
+(function(){
+  var page = location.pathname.indexOf("daw")>=0 ? "daw" : "index";
+  var store=null;
+  try{ store=window.localStorage; }catch(e){ store=null; }
+  var log = window.QLEEBO_DSP && QLEEBO_DSP.createErrorLog
+    ? QLEEBO_DSP.createErrorLog({page:page, storage:store, max:200})
+    : {add:function(){},list:function(){return[]},clear:function(){},exportText:function(){return""}};
+  window.QLEEBO_ERRLOG=log;
+  function render(){
+    var list=log.list(), el=document.getElementById("errList"), c=document.getElementById("errCount");
+    if(c)c.textContent=list.length+" entries";
+    if(el)el.textContent=list.length?log.exportText():"No errors logged.";
+  }
+  window.qleeboLogError=function(kind,context,err,recovery){ log.add(kind,context,err,recovery); render(); };
+  window.addEventListener("error",function(ev){
+    log.add("window.onerror","global",ev.error||ev.message,"page kept running; see stack"); render();
+  });
+  window.addEventListener("unhandledrejection",function(ev){
+    log.add("unhandledrejection","global",ev.reason,"promise rejection contained; UI state may need retry"); render();
+  });
+  /* freeze watchdog: frame gap >250ms while visible */
+  var last=performance.now(), gaps=0;
+  function watch(ts){
+    var gap=ts-last; last=ts;
+    if(gap>250 && !document.hidden && gaps<50){
+      gaps++;
+      log.add("freeze-watchdog","frame-gap",new Error("frame gap "+Math.round(gap)+" ms"),
+        "chunked async analysis yields every ~12 ms; if repeated during upload, cancel and report this log");
+      render();
+    }
+    requestAnimationFrame(watch);
+  }
+  requestAnimationFrame(watch);
+  function dl(name,text){
+    var a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([text],{type:"text/plain"})); a.download=name; a.click();
+    setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
+  }
+  var b;
+  if(b=document.getElementById("errCopy"))b.addEventListener("click",function(){
+    var t=log.exportText()||"(empty)";
+    if(navigator.clipboard)navigator.clipboard.writeText(t).then(function(){b.textContent="Copied ✓"},function(){dl("qleebo-error-log.txt",t)});
+    else dl("qleebo-error-log.txt",t);
+  });
+  if(b=document.getElementById("errDownload"))b.addEventListener("click",function(){dl("qleebo-error-log.txt",log.exportText()||"(empty)")});
+  if(b=document.getElementById("errClear"))b.addEventListener("click",function(){log.clear();render()});
+  if(b=document.getElementById("errTest"))b.addEventListener("click",function(){
+    log.add("test","manual",new Error("test entry — error log works"),"none needed"); render();
+  });
+  render();
 })();
 </script>
 </body>
