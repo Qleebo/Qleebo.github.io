@@ -140,7 +140,7 @@ a{color:var(--cyan)}
     Every meter on this page is computed from your actual audio, in your browser.
     Nothing is uploaded anywhere: the audio never leaves this tab.</p>
     <div class="pills">
-      <span class="pill">core <b>52/52 tests</b></span>
+      <span class="pill">core <b>63/63 tests</b></span>
       <span class="pill">24-band dynamic EQ</span>
       <span class="pill">pink-noise skeleton</span>
       <span class="pill">seeded · deterministic</span>
@@ -297,7 +297,7 @@ a{color:var(--cyan)}
     <h2>Where the native plugin stands</h2>
     <p class="small mut">This page is the live test surface. The real product — a clean-room native Windows VST3 for
     FL Studio — is built in verified hourly cycles, 24/7 until <b>22 Dec 2026, 04:48 CET</b>.
-    Verified state as of <b>2026-12-15</b>: test suite now <b>52 passed, 0 failed</b> (was 42/42).</p>
+    Verified state as of <b>2026-12-15</b>: test suite now <b>63 passed, 0 failed</b> (was 52/52).</p>
     <div class="steps">
       <div class="step"><div class="n">PHASE 1 · CORE CHAIN</div><h4>Mastering core <span class="tag">✓ 24/24</span></h4>
         <p>Trim, mono-maker, EQ, glue, ADAA tanh saturation, true-peak limiter. Ceiling never exceeded on adversarial
@@ -314,10 +314,16 @@ a{color:var(--cyan)}
         −48.2 dB at 50 Hz; mono guard cap 0.250 giving correlation +0.006 and mono loss 2.985 dB (cap 3 dB);
         fractional-delay centroid error worst 0.0001 sample; stereo alignment correlation −0.946 to +1.0000;
         allpass magnitude worst 0.0000 dB, phase −90.00° at centre.</p></div>
-      <div class="step"><div class="n">NEXT SLICE</div><h4>WOLA STFT foundation <span class="tag next">queued</span></h4>
-        <p>WOLA perfect-reconstruction STFT foundation for spectral repair, then vocal cleaner, FDN reverb,
-        48 kHz/32-bit sample generation with spectral cut-and-replace, VST3 wrapper with Glossy Glow UI,
-        AI agent sync, hardening.</p></div>
+      <div class="step"><div class="n">PHASE 5 · SLICE (e) · 2026-12-15</div><h4>WOLA STFT + spectral gate <span class="tag">✓ 63/63</span></h4>
+        <p>Landed verified in the native C++ core — <b>not yet wired into the core chain</b>. Suite now 63 passed,
+        0 failed (was 52/52). Measured: periodic-Hann WOLA unity-mask null exact (float-identical) at 75% overlap
+        and sqrt-Hann 50% overlap, COLA deviation 2.2e-15, declared latency 2047 samples at FFT 2048;
+        decision-directed spectral gate SNR 6.54 to 17.67 dB on sine+noise with sine −0.66 dB; transient
+        protection keeps impulse peak 0.891 of 0.9 (gate alone 0.282); stereo-linked mask preserves image ratio.</p></div>
+      <div class="step"><div class="n">NEXT SLICE</div><h4>Core integration gate <span class="tag next">queued</span></h4>
+        <p>Wire imager + 24-band bank into the mastering chain behind one gate (latency/PDC, bypass null
+        re-proof), then vocal cleaner, FDN reverb, 48 kHz/32-bit sample generation with spectral
+        cut-and-replace, VST3 wrapper with Glossy Glow UI, AI agent sync, hardening.</p></div>
     </div>
     <h3 style="margin-top:18px">Honest reds &amp; preview limits</h3>
     <ul class="tight">
