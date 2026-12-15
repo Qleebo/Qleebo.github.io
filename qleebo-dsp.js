@@ -1390,7 +1390,8 @@
       for (var i = 0; i < out[0].length; i++) { out[0][i] *= g; out[1][i] *= g; }
       // Candidate scoring: sample-peak proxy analysis (light) + fast
       // polyphase TP ceiling trim with 1.0 dB margin. Exact radius-192
-      // enforcement runs once on the winner below (declared).
+      // enforcement runs on the winner below, which also restores the
+      // loudness the conservative proxy margin cost (declared there).
       var ceil = (function () {
         var tpF = truePeakFastLin([out[0], out[1]]);
         var ceilLin = db2lin(ceilingDb - FAST_TP_MARGIN_DB), gd = 0;
@@ -1417,6 +1418,32 @@
     best.ceilGainDb += winCeil.gainDb;
     best.after = autoAnalyse(best.out[0], best.out[1], sr);
     best.after.truePeakDb = winCeil.tpDb; best.after.tpEstimated = false; // exact winner TP
+    /* Exact-TP loudness restoration (winner only): candidates are trimmed
+       to ceiling-FAST_TP_MARGIN_DB (1.0 dB) because the fast estimator can
+       under-read; enforceCeiling only trims further, so without this step
+       the delivered master permanently loses the 0.70 dB between the proxy
+       margin and the exact bound ceiling-TP_MARGIN_DB (0.30 dB) whenever
+       the ceiling binds (measured sparse-hits club: TP exactly
+       ceiling-1.0, LUFS -14.84 vs -14.14 reachable). Restore gain capped
+       by BOTH the exact-measured headroom to ceiling-0.30 and the LUFS
+       deficit to the effective target (never overshoots loudness, never
+       loosens either margin), then re-verify with exact enforcement.
+       Gain is scale-only: mono/width/pink/crest terms are invariant, so
+       the recomputed objective is the delivered signal's objective. */
+    var restoreDb = 0;
+    if (isFinite(winCeil.tpDb) && best.after.lufs !== null && isFinite(best.after.lufs))
+      restoreDb = Math.min((ceilingDb - TP_MARGIN_DB) - winCeil.tpDb,
+        effTarget - best.after.lufs);
+    if (restoreDb > 0.01) {
+      var rg = db2lin(restoreDb);
+      for (var ri = 0; ri < best.out[0].length; ri++) { best.out[0][ri] *= rg; best.out[1][ri] *= rg; }
+      var reCeil = enforceCeiling(best.out[0], best.out[1], ceilingDb); // exact re-verify
+      best.ceilGainDb += restoreDb + reCeil.gainDb;
+      best.gainDb += restoreDb;
+      best.after = autoAnalyse(best.out[0], best.out[1], sr);
+      best.after.truePeakDb = reCeil.tpDb; best.after.tpEstimated = false;
+      best.objective = autoObjective(best.after, effTarget, ceilingDb, before);
+    } else restoreDb = 0;
     var after = best.after;
     var moves = [
       { stage: "analyse", delta: before.lufs, reason: "LUFS " + before.lufs.toFixed(2) + " TP " + before.truePeakDb.toFixed(2) + " corr " + (before.correlation || 0).toFixed(3) + " pink " + Math.round(before.pinkScore) },
@@ -1428,7 +1455,7 @@
       { stage: "clipper-limiter", delta: best.ceilGainDb, reason: "drive " + p.driveDb.toFixed(2) + "dB then ceiling " + ceilingDb + " dBTP, trim " + best.ceilGainDb.toFixed(2) + "dB" },
       { stage: "loudness-target", delta: after.lufs - before.lufs, reason: "gain " + best.gainDb.toFixed(2) + "dB toward " + targetLufs + " LUFS, reached " + after.lufs.toFixed(2) },
       { stage: "polarity-hp-air-width-space", delta: p.width, reason: "polarity flip " + (before.correlation < -0.8 ? "engaged" : "not engaged") + ", 18Hz HP, air " + p.air.toFixed(2) + ", width " + p.width.toFixed(2) + ", space " + p.space.toFixed(2) },
-      { stage: "optimiser", delta: baselineObjective - best.objective, reason: "seeded search on " + (capped ? "loudest 8s excerpt (duration-capped, winner re-rendered full)" : "full signal") + " (raw+base+gentle+need-gated mono/loud/width-preserving+random) vs raw+gain+ceiling baseline, candidate " + (best.idx + 1) + "/8, objective " + best.objective.toFixed(3) + " vs baseline " + baselineObjective.toFixed(3) + ", scored vs effective target " + effTarget.toFixed(2) + " LUFS (strength " + strength + "), Tier3 width side/mid " + (before.sideMidRatio == null ? "n/a" : before.sideMidRatio.toFixed(3)) + " -> " + (after.sideMidRatio == null ? "n/a" : after.sideMidRatio.toFixed(3)) }
+      { stage: "optimiser", delta: baselineObjective - best.objective, reason: "seeded search on " + (capped ? "loudest 8s excerpt (duration-capped, winner re-rendered full)" : "full signal") + " (raw+base+gentle+need-gated mono/loud/width-preserving+random) vs raw+gain+ceiling baseline, candidate " + (best.idx + 1) + "/8, objective " + best.objective.toFixed(3) + " vs baseline " + baselineObjective.toFixed(3) + ", scored vs effective target " + effTarget.toFixed(2) + " LUFS (strength " + strength + ")" + (restoreDb > 0 ? ", exact-TP loudness restoration +" + restoreDb.toFixed(2) + "dB (proxy margin recovered, ceiling-" + TP_MARGIN_DB.toFixed(2) + " exact bound held, objective is delivered signal)" : "") + ", Tier3 width side/mid " + (before.sideMidRatio == null ? "n/a" : before.sideMidRatio.toFixed(3)) + " -> " + (after.sideMidRatio == null ? "n/a" : after.sideMidRatio.toFixed(3)) }
     ];
     moves.forEach(function (m) { m.evidence = { value: m.delta, bound: ceilingDb,
       margin: ceilingDb - after.truePeakDb, firstFailure: null, seed: opts.seed == null ? 1337 : opts.seed,
