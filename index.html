@@ -140,7 +140,7 @@ a{color:var(--cyan)}
     Every meter on this page is computed from your actual audio, in your browser.
     Nothing is uploaded anywhere: the audio never leaves this tab.</p>
     <div class="pills">
-      <span class="pill">core <b>105/105 tests</b></span>
+      <span class="pill">core <b>113/113 tests</b></span>
       <span class="pill">24-band skeleton EQ (static) · dynamic bank in native core</span>
       <span class="pill">pink-noise skeleton</span>
       <span class="pill">seeded · deterministic</span>
@@ -299,7 +299,7 @@ a{color:var(--cyan)}
     <h2>Where the native plugin stands</h2>
     <p class="small mut">This page is the live test surface. The real product — a clean-room native Windows VST3 for
     FL Studio — is built in verified hourly cycles, 24/7 until <b>22 Dec 2026, 04:48 CET</b>.
-    Verified state as of <b>2026-12-15</b>: test suite now <b>105 passed, 0 failed</b> (was 93/93).</p>
+    Verified state as of <b>2026-12-15</b>: test suite now <b>113 passed, 0 failed</b> (was 105/105).</p>
     <div class="steps">
       <div class="step"><div class="n">PHASE 1 · CORE CHAIN</div><h4>Mastering core <span class="tag">✓ 24/24</span></h4>
         <p>Trim, mono-maker, EQ, glue, ADAA tanh saturation, true-peak limiter. Ceiling never exceeded on adversarial
@@ -352,10 +352,17 @@ a{color:var(--cyan)}
         released untouched (crest-factor discrimination); resonance honk 1200 Hz −2.27 dB, 800 Hz spared;
         breath noise −1.94 dB only when unvoiced; presence +4.00 dB at 3.8 kHz; disabled bit-identical,
         latency 0; CPU 1.67% of one core on the build VM. Web preview does not run this native module yet.</p></div>
-      <div class="step"><div class="n">NEXT SLICE</div><h4>FDN reverb core wiring <span class="tag next">queued</span></h4>
-        <p>Wire the verified FDN reverb into the chain (return before the limiter, host tail report), then
-        48 kHz/32-bit sample generation with spectral cut-and-replace, VST3 wrapper with Glossy Glow UI,
-        AI agent sync, hardening.</p></div>
+      <div class="step"><div class="n">PHASE 10 · REVERB INTEGRATION · 2026-12-15</div><h4>FDN reverb wired into the chain <span class="tag">✓ 113/113</span></h4>
+        <p>Opt-in FDN return post-saturation, <b>before the true-peak limiter</b>, so the ceiling bounds
+        dry+wet; gate off = bit-identical chain, latency unchanged at 104 samples (wet latency = pre-delay,
+        declared), host tail reported (pre-delay + RT60). Measured: bypass null exact with reverb on;
+        burst-then-silence tail present, wet −6 vs −24 dB gives exactly +18.00 dB tail; ceiling
+        −1.247 dBTP held at wet 0 dB / RT60 12 s (ceiling −1.0); toggle off fades the return then resets
+        (re-enable on silence: no stale tail); deterministic and block-size invariant; reverb-on core CPU
+        7.1% of one core on the build VM. Web preview reverb is an approximation, labelled.</p></div>
+      <div class="step"><div class="n">NEXT SLICE</div><h4>Vocal cleaner core wiring <span class="tag next">queued</span></h4>
+        <p>Wire the verified vocal cleaner into the chain, then 48 kHz/32-bit sample generation with
+        spectral cut-and-replace, VST3 wrapper with Glossy Glow UI, AI agent sync, hardening.</p></div>
     </div>
     <h3 style="margin-top:18px">Honest reds &amp; preview limits</h3>
     <ul class="tight">
