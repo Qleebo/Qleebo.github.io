@@ -122,5 +122,13 @@ ok(Q.truePeakDb([cat,cat])<=-0.9,"controller broadband TP "+Q.truePeakDb([cat,ca
 const epsStems=[{name:'a',L:tone(1000,1e-5),R:tone(1000,1e-5),priority:5}];
 const eq=Q.autoMixStems(epsStems,sr,{}); ok(Math.abs(eq.L[100]-epsStems[0].L[100])<1e-15,"mix near-silence raw");
 ok(mx.moves.every(x=>x.evidence),"mix evidence per move");
-console.log(`auto-engine final3: ${pass} passed, ${fail} failed`);
+for(const bs of [64,128]){const ctl2=Q.createAutoController({sr:48000,ceilingDb:-1,macros:{warmth:1,air:1,punch:1,space:1}});
+let r2=Q.mulberry32(2);const ch=[];
+for(let b=0;b<100;b++){const L=new Float64Array(bs),R=new Float64Array(bs);
+for(let i=0;i<bs;i++){L[i]=(r2()*2-1)*0.99;R[i]=(r2()*2-1)*0.99;}const o=ctl2.pushBlock(L,R);ch.push([o.L,o.R]);}
+const cL=new Float64Array(bs*100),cR=new Float64Array(bs*100);
+ch.forEach((c,i)=>{cL.set(c[0],i*bs);cR.set(c[1],i*bs)});
+ok(Q.truePeakDb([cL,cR])<=-0.95,"controller broadband bs"+bs+" TP "+Q.truePeakDb([cL,cR]));}
+ok(isFinite(Q.autoMaster(qL,qR,sr,{strength:NaN,targetLufs:NaN}).after.lufs),"NaN opts sanitised");
+console.log(`auto-engine final4: ${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);

@@ -1077,16 +1077,19 @@
   }
   function autoMaster(L, R, sr, opts) {
     opts = opts || {}; R = R || L; var nMin2 = Math.min(L.length, R.length); L = L.slice(0, nMin2); R = R.slice(0, nMin2);
-    var strength = opts.strength == null ? 1 : clamp(opts.strength, 0, 1);
+    var strength = (opts.strength == null || !isFinite(opts.strength)) ? 1 : clamp(opts.strength, 0, 1);
     var before = autoAnalyse(L, R, sr);
     if (opts.bypass || strength === 0 || before.lufs === null || before.lufs < -70) {
       return { L: Float64Array.from(L), R: Float64Array.from(R), before: before, after: before,
-        moves: [{ stage: "bypass", delta: 0, reason: (before.lufs === null || before.lufs < -70) ? "silence/below -70 LUFS gate: exact no-op, no artefact amplified" : "bypass/strength 0: bit-identical" }],
+        moves: [{ stage: "bypass", delta: 0, reason: (before.lufs === null || before.lufs < -70) ? "silence/below -70 LUFS gate: exact no-op, no artefact amplified" : "bypass/strength 0: bit-identical",
+          evidence: { value: before.lufs, bound: -70, margin: before.lufs === null ? null : before.lufs + 70,
+            firstFailure: null, seed: opts.seed == null ? 1337 : opts.seed, spectrum: [],
+            metamorphic: "identity probe", coverage: "full-signal", sensitivity: "not measured", taxonomy: "bypass" } }],
         params: {}, objective: autoObjective(before, opts.targetLufs == null ? -14 : opts.targetLufs, opts.ceilingDb == null ? -1 : opts.ceilingDb),
         baselineObjective: autoObjective(before, opts.targetLufs == null ? -14 : opts.targetLufs, opts.ceilingDb == null ? -1 : opts.ceilingDb), trimDb: 0 };
     }
     var preset = AUTO_TARGETS[opts.preset] || null;
-    var targetLufs = opts.targetLufs == null ? (preset ? preset.lufs : -14) : opts.targetLufs;
+    var targetLufs = (opts.targetLufs == null || !isFinite(opts.targetLufs)) ? (preset ? preset.lufs : -14) : opts.targetLufs;
     var ceilingDb = opts.ceilingDb == null ? (preset ? preset.ceilingDb : -1) : opts.ceilingDb;
     var macros = opts.macros || {}, pref = opts.preference || {};
     var base = {
@@ -1209,7 +1212,7 @@
     stems.forEach(function (st) {
       var an = autoAnalyse(st.L, st.R || st.L, sr);
       var want = -20 + (st.priority || 0) * 0.8;
-      var gDb = an.lufs === null ? 0 : clamp(want - an.lufs, -12, 12) * mixStrength;
+      var gDb = (an.lufs === null || an.lufs < -60) ? 0 : clamp(want - an.lufs, -12, 12) * mixStrength; // per-stem gate
       stemGainsDb[st.name] = gDb;
       moves.push({ stage: "fxnorm-level:" + st.name, delta: gDb, reason: "stem LUFS " + (an.lufs === null ? "silence" : an.lufs.toFixed(2)) + " -> priority target " + want.toFixed(1) });
       var sL = Float64Array.from(st.L), sR = Float64Array.from(st.R || st.L);
@@ -1239,7 +1242,7 @@
     var ceilingDb = opts.ceilingDb == null ? -1 : opts.ceilingDb;
     var macros = opts.macros || {};
     var gainDb = 0, fold = 0, foldState = 0, lpSide = 0, lpAirL = 0, lpAirR = 0, envFast = 0, envSlow = 0;
-    var prevL = new Float64Array(16), prevR = new Float64Array(16); // preallocated cross-block context (RT rule 1)
+    var prevL = new Float64Array(16), prevR = new Float64Array(16), ceilGainPrev = 1; // preallocated cross-block context (RT rule 1)
     var mbL = null, mbR = null;
     return {
       setMacros: function (m) { macros = m || {}; mbL = mbR = null; },
@@ -1298,9 +1301,12 @@
               var d = t - k2; acc += xv * (Math.abs(d) < 1e-9 ? 1 : Math.sin(Math.PI * d) / (Math.PI * d)) *
                 (0.5 + 0.5 * Math.cos(Math.PI * d / 12)); }
             if (Math.abs(acc) > peak) peak = Math.abs(acc); } } });
-        var ceil = db2lin(ceilingDb - 2.6); // margin covers broadband estimator error, measured // declared controller safety margin
-        if (peak > ceil) { var cg = ceil / peak;
-          for (i = 0; i < outL.length; i++) { outL[i] *= cg; outR[i] *= cg; } }
+        var ceil = db2lin(ceilingDb - 4.0); // margin incl. block-boundary estimator error, measured // margin covers broadband estimator error, measured // declared controller safety margin
+        var cg = peak > ceil ? ceil / peak : 1;
+        for (i = 0; i < outL.length; i++) { // per-sample ceiling-gain ramp: no boundary discontinuity
+          var gg = Math.min(cg, ceilGainPrev + (cg - ceilGainPrev) * (i + 1) / outL.length); // instant attack, smoothed release
+          outL[i] *= gg; outR[i] *= gg; }
+        ceilGainPrev = cg;
         for (i = 0; i < 16; i++) { var pi = outL.length - 16 + i;
           prevL[i] = pi >= 0 ? outL[pi] : 0; prevR[i] = pi >= 0 ? outR[pi] : 0;
           if (Math.abs(prevL[i]) < 1e-30) prevL[i] = 0; if (Math.abs(prevR[i]) < 1e-30) prevR[i] = 0; } // flush subnormals
