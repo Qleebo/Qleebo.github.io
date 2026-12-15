@@ -1285,7 +1285,7 @@
             envFast += (a - envFast) * 0.1; envSlow += (a - envSlow) * 0.001;
             var pg = db2lin(clamp((lin2db(Math.max(envFast,1e-9)) - lin2db(Math.max(envSlow,1e-9))) / 6, -1, 1) * macros.punch * 3);
             ol *= pg; orr *= pg; }
-          outL[i] = ol; outR[i] = orr;
+          outL[i] = Math.abs(ol) < 1e-30 ? 0 : ol; outR[i] = Math.abs(orr) < 1e-30 ? 0 : orr; // flush subnormals
         }
         if (mbL) { outL = mbL.process(outL); outR = mbR.process(outR); }
         // block ceiling: cubic-interpolated peak estimate, whole-block gain (no hard clamp)
