@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
+<link rel="preload" href="qleebo-dsp.js" as="script">
 <link rel="icon" href="data:,">
 <title>QLEEBO DAW</title>
 <style>
@@ -102,6 +103,8 @@
   .log .t{color:var(--dim)}
   .note{font-size:12px;color:var(--dim);line-height:1.55}
   .readouts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  @media(max-width:820px){.card{backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:0 5px 16px rgba(0,0,0,.4)}}
+  .card{content-visibility:auto;contain-intrinsic-size:auto 520px}
 </style>
 </head>
 <body>
@@ -1418,9 +1421,13 @@ function updatePhasePinkMeters() {
   const bl = bufOf(nodes.anL), br = bufOf(nodes.anR);
   nodes.anL.getFloatTimeDomainData(bl); nodes.anR.getFloatTimeDomainData(br);
   const bands = Q.bandCorrelation(bl, br, ctx.sampleRate);
-  $("bandCorr").innerHTML = bands.map(b => b.lo + "–" + b.hi + " Hz: corr " +
-    (b.corr == null ? "—" : b.corr.toFixed(2)) + ", mono " + (b.monoLossDb == null ? "—" : b.monoLossDb.toFixed(1) + " dB")).join("<br>");
-  const mono = Float64Array.from(bl, (v, i) => (v + br[i]) / 2);
+  const bcEl = $("bandCorr"); bcEl.style.whiteSpace = "pre-line";
+  bcEl.textContent = bands.map(b => b.lo + "–" + b.hi + " Hz: corr " +
+    (b.corr == null ? "—" : b.corr.toFixed(2)) + ", mono " + (b.monoLossDb == null ? "—" : b.monoLossDb.toFixed(1) + " dB")).join("\n");
+  if (!updatePhasePinkMeters._mono || updatePhasePinkMeters._mono.length !== bl.length)
+    updatePhasePinkMeters._mono = new Float32Array(bl.length);
+  const mono = updatePhasePinkMeters._mono;
+  for (let i = 0; i < bl.length; i++) mono[i] = (bl[i] + br[i]) / 2;
   const comp = Q.pinkCompliance(mono, ctx.sampleRate);
   const corr = Q.correlation(bl, br), monoLoss = Q.monoLossDb(bl, br);
   let peak = 0, dc = 0;
@@ -1559,10 +1566,14 @@ $("metroBtn").onclick = () => {
   $("metroBtn").setAttribute("aria-pressed", String(metroOn));
 };
 $("bpm").addEventListener("change", () => logEvent("transport", "BPM set to " + bpm()));
+let _prevStep = -1;
 function paintPlayhead(step) {
+  if (step === _prevStep) return;
   SEQ_ROWS.forEach((row, r) => {
-    for (let s = 0; s < 16; s++) seqCells[r][s].classList.toggle("now", s === step);
+    if (_prevStep >= 0) seqCells[r][_prevStep].classList.remove("now");
+    seqCells[r][step].classList.add("now");
   });
+  _prevStep = step;
 }
 
 /* ---------- meters / draw ---------- */
@@ -1587,15 +1598,17 @@ function drawLoop(ts) {
     el("meter-" + c.id).style.width = Math.max(0, Math.min(100, (db + 48) / 48 * 100)) + "%";
     setTxt("peak-" + c.id, "peak " + (p > 0 ? fmtDb(db) : "—"));
   });
-  const pL = peakOf(nodes.outAnL), pR = peakOf(nodes.outAnR);
+  const bl = bufOf(nodes.outAnL), br = bufOf(nodes.outAnR);
+  nodes.outAnL.getFloatTimeDomainData(bl); nodes.outAnR.getFloatTimeDomainData(br);
+  let sl = 0, sr = 0, slr = 0, pL = 0, pR = 0;
+  for (let i = 0; i < bl.length; i++) { const a = bl[i], b = br[i];
+    sl += a * a; sr += b * b; slr += a * b;
+    const aa = a < 0 ? -a : a, bb = b < 0 ? -b : b;
+    if (aa > pL) pL = aa; if (bb > pR) pR = bb; }
   peakHold = Math.max(peakHold, pL, pR);
   setTxt("mPeakL", pL > 0 ? fmtDb(lin2db(pL)) : "— dBFS");
   setTxt("mPeakR", pR > 0 ? fmtDb(lin2db(pR)) : "— dBFS");
   setTxt("mHold", peakHold > 0 ? fmtDb(lin2db(peakHold)) : "— dBFS");
-  const bl = bufOf(nodes.outAnL), br = bufOf(nodes.outAnR);
-  nodes.outAnL.getFloatTimeDomainData(bl); nodes.outAnR.getFloatTimeDomainData(br);
-  let sl = 0, sr = 0, slr = 0;
-  for (let i = 0; i < bl.length; i++) { sl += bl[i] * bl[i]; sr += br[i] * br[i]; slr += bl[i] * br[i]; }
   setTxt("mCorr", (sl > 1e-10 && sr > 1e-10)
     ? (slr / Math.sqrt(sl * sr)).toFixed(2) : "— (silent)");
   updatePhasePinkMeters();
