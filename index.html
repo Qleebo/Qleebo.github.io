@@ -1,0 +1,1192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>QLEEBO Mastering Workstation</title>
+<style>
+:root{
+  --bg:#050914; --bg2:#081126; --card:rgba(16,28,58,.72); --card2:rgba(10,18,40,.85);
+  --line:rgba(103,232,249,.22); --line2:rgba(167,139,250,.28);
+  --ink:#eaf6ff; --mut:#93a7c9; --dim:#63769c;
+  --cyan:#22d3ee; --violet:#a78bfa; --green:#34d399; --amber:#fbbf24; --red:#fb7185; --pink:#f472b6;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:
+  radial-gradient(900px 500px at 85% -10%,rgba(124,58,237,.35),transparent 60%),
+  radial-gradient(800px 480px at -10% 0%,rgba(8,145,178,.32),transparent 60%),
+  radial-gradient(700px 500px at 50% 110%,rgba(5,150,105,.18),transparent 60%),
+  linear-gradient(180deg,var(--bg2),var(--bg) 40%);
+  color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;
+  padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));}
+button,select,input{font-family:inherit}
+button{min-height:40px;cursor:pointer}
+.wrap{max-width:1180px;margin:0 auto;padding:18px 14px 48px}
+.micro{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--cyan);font-weight:700}
+.mut{color:var(--mut)} .small{font-size:12.5px;line-height:1.55}
+.mono{font-family:var(--mono)}
+/* hero */
+.hero{padding:22px 4px 8px}
+.hero h1{margin:6px 0 4px;font-size:clamp(34px,7vw,58px);line-height:.98;letter-spacing:-.02em;font-weight:850}
+.hero h1 .g{background:linear-gradient(92deg,var(--cyan),var(--violet) 55%,var(--green));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{margin:8px 0 0;color:var(--mut);max-width:720px;line-height:1.6;font-size:15px}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.pill{font-family:var(--mono);font-size:11px;padding:7px 11px;border-radius:999px;border:1px solid var(--line);background:rgba(8,20,44,.6);color:#bfe9ff}
+.pill b{color:var(--green)}
+/* cards */
+.card{background:linear-gradient(160deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:20px;padding:18px;margin-top:16px;box-shadow:0 18px 50px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.07);backdrop-filter:blur(10px)}
+.card h2{margin:4px 0 6px;font-size:21px;letter-spacing:-.01em}
+.card h3{margin:0 0 8px;font-size:14px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid2>.card{margin-top:16px}
+@media(max-width:820px){.grid2{grid-template-columns:1fr}}
+/* big button */
+.perfect{width:100%;border:0;border-radius:18px;padding:20px 16px;margin-top:16px;color:#04121f;font-weight:900;font-size:clamp(19px,4.5vw,26px);letter-spacing:.02em;
+  background:linear-gradient(92deg,var(--cyan),#67e8f9 30%,var(--violet) 68%,var(--green));
+  box-shadow:0 0 0 1px rgba(255,255,255,.35) inset,0 14px 44px rgba(34,211,238,.35),0 8px 30px rgba(167,139,250,.3)}
+.perfect:active{transform:translateY(1px)}
+.perfect:disabled{opacity:.55;cursor:wait}
+.perfect small{display:block;font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;margin-top:5px;color:rgba(4,18,31,.72)}
+.btnrow{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.btn{border:1px solid var(--line);background:rgba(10,24,52,.75);color:var(--ink);border-radius:12px;padding:10px 16px;font-weight:700;font-size:14px}
+.btn:hover{border-color:var(--cyan)}
+.btn.primary{background:linear-gradient(92deg,rgba(34,211,238,.25),rgba(167,139,250,.25));border-color:rgba(103,232,249,.55)}
+.btn.on{background:linear-gradient(92deg,var(--cyan),var(--violet));color:#04121f;border-color:transparent}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+label.file{display:inline-flex;align-items:center;min-height:44px;border:1px dashed rgba(103,232,249,.55);background:rgba(8,30,54,.6);color:#bfe9ff;border-radius:12px;padding:10px 16px;font-weight:700;font-size:14px;cursor:pointer}
+input[type=file]{display:none}
+select,input[type=number]{background:#0a1730;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;font-size:14px}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--mut);font-weight:700}
+/* transport */
+canvas{display:block;width:100%;border-radius:14px;background:rgba(3,8,20,.75);border:1px solid rgba(103,232,249,.16)}
+#wave{height:132px;cursor:pointer;touch-action:manipulation}
+#spectrum{height:150px}
+#eqviz{height:230px}
+.transport{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
+.playbtn{width:58px;height:58px;border-radius:50%;border:0;font-size:22px;color:#04121f;background:linear-gradient(135deg,var(--cyan),var(--green));box-shadow:0 8px 28px rgba(52,211,153,.4);flex:none}
+.time{font-family:var(--mono);font-size:14px;color:#bfe9ff}
+.seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{border:0;background:rgba(8,20,44,.7);color:var(--mut);padding:10px 14px;font-weight:800;font-size:13px;min-height:44px}
+.seg button.on{background:linear-gradient(92deg,var(--cyan),var(--violet));color:#04121f}
+.meters{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:center;margin-top:12px}
+@media(max-width:560px){.meters{grid-template-columns:1fr 1fr}}
+.meterbar{height:10px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:5px}
+.meterfill{height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,var(--green),var(--amber) 72%,var(--red));transition:width .05s linear}
+.readout{font-family:var(--mono);font-size:12px;color:#bfe9ff}
+/* metrics */
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:10px;margin-top:12px}
+.metric{background:rgba(4,12,28,.65);border:1px solid rgba(103,232,249,.14);border-radius:14px;padding:12px}
+.metric .k{font-size:9.5px;letter-spacing:.15em;text-transform:uppercase;color:var(--dim);font-weight:700;line-height:1.4}
+.metric .v{font-family:var(--mono);font-size:19px;margin-top:5px;color:#eaf6ff}
+.metric .u{font-size:11px;color:var(--mut)}
+.metric.good .v{color:var(--green)} .metric.warn .v{color:var(--amber)} .metric.bad .v{color:var(--red)}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
+th{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);text-align:left;padding:8px 8px;border-bottom:1px solid var(--line)}
+td{padding:8px;border-bottom:1px solid rgba(103,232,249,.09);font-family:var(--mono);font-size:12.5px;vertical-align:top}
+tr.best td{background:rgba(52,211,153,.1);color:#d1fae5}
+.tblwrap{overflow-x:auto}
+@media(max-width:640px){.tblwrap{overflow-x:visible} table.resp thead{display:none} table.resp tr{display:block;padding:10px 0;border-bottom:1px solid rgba(103,232,249,.14)} table.resp td{display:flex;justify-content:space-between;gap:14px;border:0;padding:4px 2px;text-align:right} table.resp td::before{content:attr(data-k);font-family:var(--sans);font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--dim);font-weight:700;text-align:left;padding-top:2px}}
+/* sliders */
+.ctlgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:6px 22px;margin-top:8px}
+.ctl{padding:9px 0;border-bottom:1px solid rgba(103,232,249,.08)}
+.ctl .row{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.ctl label{font-size:13px;font-weight:650}
+.ctl .val{font-family:var(--mono);font-size:13px;color:var(--cyan);white-space:nowrap}
+.ctl .hint{font-size:11px;color:var(--dim);margin-top:2px;line-height:1.45}
+input[type=range]{width:100%;height:36px;accent-color:var(--cyan);margin:0}
+/* faults */
+.fault{border:1px solid rgba(103,232,249,.15);border-radius:14px;padding:13px 14px;margin-top:10px;background:rgba(4,12,28,.55)}
+.fault .head{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.code{font-family:var(--mono);font-weight:800;font-size:13px;color:#fff}
+.sev{font-size:10px;letter-spacing:.12em;text-transform:uppercase;font-weight:800;padding:4px 8px;border-radius:99px}
+.sev.ok{background:rgba(52,211,153,.16);color:var(--green)}
+.sev.low{background:rgba(34,211,238,.16);color:var(--cyan)}
+.sev.med{background:rgba(251,191,36,.16);color:var(--amber)}
+.sev.high{background:rgba(251,113,133,.18);color:var(--red)}
+.fault .nums{font-family:var(--mono);font-size:12px;color:#bfe9ff;margin-top:7px;line-height:1.7}
+.fault .fix{font-size:13px;color:var(--mut);line-height:1.6;margin-top:6px}
+.fault .fix b{color:#dbeafe}
+pre.log{background:rgba(2,6,16,.85);border:1px solid rgba(103,232,249,.16);border-radius:14px;padding:13px;font-family:var(--mono);font-size:11px;line-height:1.65;color:#9fd8f5;overflow-x:auto;white-space:pre-wrap;word-break:break-all;max-height:260px;overflow-y:auto}
+.status{font-family:var(--mono);font-size:12.5px;color:var(--green);min-height:20px;margin-top:10px;line-height:1.6}
+.progress{height:8px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:10px;display:none}
+.progress i{display:block;height:100%;width:0%;background:linear-gradient(90deg,var(--cyan),var(--violet),var(--green));transition:width .2s}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:11.5px;color:var(--mut);margin-top:9px}
+.legend i{display:inline-block;width:14px;height:4px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:12px}
+.step{background:rgba(4,12,28,.6);border:1px solid rgba(167,139,250,.2);border-radius:14px;padding:13px}
+.step .n{font-family:var(--mono);color:var(--violet);font-size:12px}
+.step h4{margin:6px 0 5px;font-size:14px}
+.step p{margin:0;font-size:12.5px;color:var(--mut);line-height:1.55}
+.tag{font-size:10px;letter-spacing:.12em;text-transform:uppercase;font-weight:800;color:var(--green)}
+.tag.next{color:var(--amber)}
+ul.tight{margin:8px 0 0;padding-left:18px;color:var(--mut);font-size:13.5px;line-height:1.75}
+footer{color:var(--dim);font-size:12px;line-height:1.7;margin-top:22px;padding:0 4px}
+a{color:var(--cyan)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <div class="micro">QLEEBO OZONE · Web test surface · Native VST3 in build</div>
+    <h1>Mastering<br><span class="g">Workstation</span></h1>
+    <p>Upload a track, press one button, hear the measured optimum — then override anything.
+    Every meter on this page is computed from your actual audio, in your browser.
+    Nothing is uploaded anywhere: the audio never leaves this tab.</p>
+    <div class="pills">
+      <span class="pill">core <b>52/52 tests</b></span>
+      <span class="pill">24-band dynamic EQ</span>
+      <span class="pill">pink-noise skeleton</span>
+      <span class="pill">seeded · deterministic</span>
+      <span class="pill">export <b>48 kHz / 24-bit WAV</b></span>
+    </div>
+  </header>
+
+  <!-- SOURCE + TRANSPORT -->
+  <section class="card" aria-label="Source and transport">
+    <div class="micro">01 · Source</div>
+    <h2 id="srcName">Built-in test signal</h2>
+    <p class="small mut" id="srcMeta">Synthetic dance loop generated in code at 48 kHz — kick, sub bass, hats, pad, pluck.
+    Deliberately imperfect: hot peaks, wide low end, harsh presence, so the fault protocol has real work to do.</p>
+    <div class="btnrow">
+      <label class="file" for="fileIn">⬆ Upload WAV / MP3 / FLAC</label>
+      <input type="file" id="fileIn" accept="audio/*,.wav,.mp3,.flac,.m4a,.ogg">
+      <button class="btn" id="testBtn" type="button">↺ Regenerate test signal</button>
+    </div>
+    <div style="margin-top:14px"><canvas id="wave" aria-label="Waveform. Tap to seek."></canvas></div>
+    <div class="transport">
+      <button class="playbtn" id="playBtn" type="button" aria-label="Play or pause">▶</button>
+      <span class="time"><span id="tCur">0:00.0</span> / <span id="tDur">0:00.0</span></span>
+      <button class="btn" id="loopBtn" type="button" aria-pressed="false">Loop</button>
+      <div class="seg" role="group" aria-label="Monitor mode">
+        <button type="button" data-mode="proc" class="on">Mastered</button>
+        <button type="button" data-mode="bypass">A/B original</button>
+        <button type="button" data-mode="resid">Residual</button>
+      </div>
+    </div>
+    <p class="small mut" id="abNote">A/B is loudness-matched after the first offline render (match gain shown here). Residual solos processed − original.</p>
+    <div class="meters">
+      <div><span class="micro">Peak L</span><div class="meterbar"><div class="meterfill" id="mL"></div></div></div>
+      <div><span class="micro">Peak R</span><div class="meterbar"><div class="meterfill" id="mR"></div></div></div>
+      <div class="readout" id="liveRead">corr — · GR — dB</div>
+    </div>
+    <div style="margin-top:12px"><canvas id="spectrum" aria-label="Live spectrum analyser"></canvas></div>
+    <div class="legend"><span><i style="background:var(--cyan)"></i>live spectrum (processed)</span><span><i style="background:var(--amber)"></i>pink-noise slope reference</span></div>
+    <div class="status" id="status" role="status"></div>
+  </section>
+
+  <!-- ONE BUTTON -->
+  <section class="card" aria-label="One button master">
+    <div class="micro">02 · One button</div>
+    <h2>Perfect Mix + Master</h2>
+    <p class="small mut">Analyses the track, then runs a <b>seeded candidate search</b>: every candidate is really rendered
+    offline and measured. The objective penalises loudness error, true-peak excess, crest loss, mono fold-down loss,
+    harshness and spectral-corridor deviation. Candidate 0 is your current settings — the result can never be worse
+    than where you started, by the objective. Same seed + same audio = same decision, every time.</p>
+    <div class="btnrow" style="align-items:end">
+      <div class="field"><label for="targetSel">Loudness target</label>
+        <select id="targetSel">
+          <option value="-14">−14 LUFS · streaming</option>
+          <option value="-11">−11 LUFS · pop</option>
+          <option value="-9" selected>−9 LUFS · dance</option>
+          <option value="-7">−7 LUFS · festival</option>
+        </select></div>
+      <div class="field"><label for="seedIn">Seed (deterministic)</label>
+        <input type="number" id="seedIn" value="1337" step="1" style="width:130px"></div>
+      <div class="field"><label for="candSel">Candidates</label>
+        <select id="candSel"><option>9</option><option selected>15</option><option>25</option></select></div>
+    </div>
+    <button class="perfect" id="perfectBtn" type="button">✦ PERFECT MIX + MASTER<small>Analyse · seeded search · measured optimum</small></button>
+    <div class="progress" id="prog"><i></i></div>
+    <div class="status" id="perfectStatus"></div>
+    <div class="tblwrap" id="candWrap" style="display:none">
+      <table class="resp" id="candTable"><thead><tr>
+        <th>#</th><th>Score ↓</th><th>LUFS*</th><th>True peak*</th><th>Crest</th><th>Mono loss</th><th>Harsh</th><th>Trim / Comp / Sat</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+    <p class="small mut">* Loudness is a K-weighted approximation and true peak a 4×-oversampled estimate in this web preview —
+    labelled as such everywhere. The native core meters both to spec. Search renders the loudest 8 s excerpt; the chosen
+    settings then render the full track.</p>
+  </section>
+
+  <!-- ANALYSIS -->
+  <section class="card" aria-label="Analysis">
+    <div class="micro">03 · Deep analysis</div>
+    <h2>Measured, not claimed</h2>
+    <div class="btnrow">
+      <button class="btn primary" id="analyzeBtn" type="button">Analyse source</button>
+      <button class="btn" id="renderBtn" type="button">Render mastered + compare</button>
+    </div>
+    <div class="metrics" id="metrics"></div>
+    <div class="tblwrap" id="compareWrap" style="display:none">
+      <table class="resp" id="compareTable"><thead><tr><th>Measurement</th><th>Original</th><th>Mastered</th><th>Δ</th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <!-- 24 BAND -->
+  <section class="card" aria-label="24 band dynamic EQ">
+    <div class="micro">04 · 24-band dynamic EQ + pink skeleton</div>
+    <h2>Spectrum vs corridor</h2>
+    <p class="small mut">24 log-spaced bands, 30 Hz–16 kHz. Bars are the measured deviation from the adaptive pink-noise
+    skeleton fitted to <em>this</em> track (a corridor, not a forced curve — real music tilts steeper than pink).
+    The green line is the correction solved against the <em>summed</em> response of all 24 overlapping bands, applied
+    live in the chain scaled by the Dynamic EQ amount control. During playback the violet ticks show per-band
+    gain-reduction estimate from the live spectrum.</p>
+    <canvas id="eqviz" aria-label="24 band spectrum deviation and correction"></canvas>
+    <div class="legend">
+      <span><i style="background:var(--cyan)"></i>measured deviation</span>
+      <span><i style="background:rgba(251,191,36,.5)"></i>±2.5 dB corridor</span>
+      <span><i style="background:var(--green)"></i>solved correction</span>
+      <span><i style="background:var(--violet)"></i>live GR estimate</span>
+    </div>
+    <div class="readout" id="eqRead" style="margin-top:10px">—</div>
+  </section>
+
+  <!-- CONTROLS -->
+  <section class="card" aria-label="Mastering chain controls">
+    <div class="micro">05 · Mastering chain</div>
+    <h2>Every control is real</h2>
+    <p class="small mut">Chain: 12 Hz DC high-pass → input trim → mono-maker (M/S, mono below crossover) → mud / presence /
+    de-harsh / air EQ → 24-band skeleton EQ → glue compressor → tanh saturation (4× oversampled waveshaper) →
+    limiter → master. Realtime preview limiting is a fast compressor approximation; offline render and export use a
+    true 5 ms lookahead gain envelope that guarantees the ceiling. That difference is stated, not hidden.</p>
+    <div class="ctlgrid" id="controls"></div>
+    <div class="btnrow">
+      <button class="btn" id="resetBtn" type="button">Reset to spec defaults</button>
+    </div>
+  </section>
+
+  <!-- FAULTS -->
+  <section class="card" aria-label="Fault protocol">
+    <div class="micro">06 · Protocol logging fault system</div>
+    <h2>Faults → theoretical corrections</h2>
+    <p class="small mut">Stable fault codes, exact detectors, measured value vs threshold, and the correction derived
+    from the measured delta — with expected improvement and cost. Every detection is appended to a hash-chained log
+    (FNV-1a chain in this preview) so gaps or edits are detectable. Export it as JSONL.</p>
+    <div id="faults"></div>
+    <h3 style="margin-top:18px">Append-only fault log</h3>
+    <pre class="log" id="faultLog">— no entries yet —</pre>
+    <div class="btnrow">
+      <button class="btn" id="dlLog" type="button">⬇ Fault log (.jsonl)</button>
+      <button class="btn" id="dlDecision" type="button">⬇ Decision record (.json)</button>
+    </div>
+  </section>
+
+  <!-- EXPORT -->
+  <section class="card" aria-label="Export">
+    <div class="micro">07 · Export</div>
+    <h2>Highest quality out</h2>
+    <p class="small mut">Full-track offline render at 48 kHz with the lookahead limiter envelope applied, encoded as
+    24-bit WAV in your browser. No resampling beyond the 48 kHz render rate, no dither needed at 24-bit from a
+    float master at this ceiling, no server involved.</p>
+    <div class="btnrow">
+      <button class="btn primary" id="dlWav" type="button">⬇ Download mastered WAV · 48 kHz / 24-bit</button>
+    </div>
+    <div class="status" id="exportStatus"></div>
+  </section>
+
+  <!-- PROGRESS -->
+  <section class="card" aria-label="Build progress">
+    <div class="micro">08 · Build progress</div>
+    <h2>Where the native plugin stands</h2>
+    <p class="small mut">This page is the live test surface. The real product — a clean-room native Windows VST3 for
+    FL Studio — is built in verified hourly cycles, 24/7 until <b>22 Dec 2026, 04:48 CET</b>.
+    Verified state as of <b>2026-12-15</b>: test suite now <b>52 passed, 0 failed</b> (was 42/42).</p>
+    <div class="steps">
+      <div class="step"><div class="n">PHASE 1 · CORE CHAIN</div><h4>Mastering core <span class="tag">✓ 24/24</span></h4>
+        <p>Trim, mono-maker, EQ, glue, ADAA tanh saturation, true-peak limiter. Ceiling never exceeded on adversarial
+        signals; anti-phase low end killed 30 dB; Studio oversampling aliasing −117 dBFS; bit-identical renders.</p></div>
+      <div class="step"><div class="n">PHASE 2 · DYNAMIC EQ</div><h4>24-band bank <span class="tag">✓ 34/34</span></h4>
+        <p>Series minimum-phase nodes 30 Hz–16 kHz, per-band threshold/depth/attack/release, signed GR metering,
+        zero added latency, all-disabled bit-identical to bypass. 6.44% of one core, all bands dynamic.</p></div>
+      <div class="step"><div class="n">PHASE 3 · PINK SKELETON</div><h4>Adaptive target fit <span class="tag">✓ 42/42</span></h4>
+        <p>Skeleton solved against the summed 24-band response: solver error 0.0001 dB, test tones within 0.0021 dB
+        of desired. Suite then 42 passed, 0 failed.</p></div>
+      <div class="step"><div class="n">PHASE 4 · SLICE (d) · 2026-12-15</div><h4>Tri-band imager + phase correction <span class="tag">✓ 52/52</span></h4>
+        <p>Landed verified in the native C++ core — <b>not yet wired into the core chain</b>. Suite now 52 passed,
+        0 failed (was 42/42). Measured: imager unity magnitude worst 0.0208 dB, 30 Hz–16 kHz; low side kill
+        −48.2 dB at 50 Hz; mono guard cap 0.250 giving correlation +0.006 and mono loss 2.985 dB (cap 3 dB);
+        fractional-delay centroid error worst 0.0001 sample; stereo alignment correlation −0.946 to +1.0000;
+        allpass magnitude worst 0.0000 dB, phase −90.00° at centre.</p></div>
+      <div class="step"><div class="n">NEXT SLICE</div><h4>WOLA STFT foundation <span class="tag next">queued</span></h4>
+        <p>WOLA perfect-reconstruction STFT foundation for spectral repair, then vocal cleaner, FDN reverb,
+        48 kHz/32-bit sample generation with spectral cut-and-replace, VST3 wrapper with Glossy Glow UI,
+        AI agent sync, hardening.</p></div>
+    </div>
+    <h3 style="margin-top:18px">Honest reds &amp; preview limits</h3>
+    <ul class="tight">
+      <li>Web loudness = K-weighted <b>approximation</b>; true peak = 4× cubic-interpolation <b>estimate</b>. Native core meters to spec.</li>
+      <li>Realtime preview limiter is a compressor approximation; export uses the real lookahead envelope.</li>
+      <li>Native: Eco-mode aliasing at max drive misses its gate (Studio is default); loudness metering not yet certified; no VST3 binary yet.</li>
+      <li>“Perfect” = measured optimum against the stated objective. Your ears, loudness-matched A/B, give the final verdict.</li>
+    </ul>
+  </section>
+
+  <footer>QLEEBO OZONE clean-room rebuild · structure first, learning second, measurement always ·
+  audio is processed locally in this tab and never uploaded · deterministic seeded renders, AI-off = classic DSP.</footer>
+</div>
+
+<script>
+"use strict";
+/* ============================== utilities ============================== */
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const db2lin=db=>Math.pow(10,db/20);
+const lin2db=v=>20*Math.log10(Math.max(v,1e-12));
+const fmt=(v,d=1)=> (v==null||!isFinite(v))?"—":v.toFixed(d);
+const sgn=(v,d=1)=> (v>=0?"+":"")+fmt(v,d);
+function mulberry32(seed){let a=seed>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function fnv(str){let h=0x811c9dc5;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,0x01000193)}return (h>>>0).toString(16).padStart(8,"0")}
+function download(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800)}
+function setStatus(id,msg){$(id).textContent=msg}
+
+/* ============================== parameters ============================== */
+const PARAM_DEFS=[
+ {k:"trim", label:"Input trim", min:-12,max:12,step:.1,def:0,unit:"dB",hint:"Gain into the chain. The optimiser uses this to reach the loudness target."},
+ {k:"monoHz",label:"Mono-maker crossover",min:20,max:250,step:1,def:120,unit:"Hz",hint:"Below this, side signal is removed: low end is mono, phase-coherent, club-safe."},
+ {k:"width",label:"Stereo width (above crossover)",min:0,max:150,step:1,def:100,unit:"%",hint:"Side gain. Limited by measured mono fold-down loss in the objective."},
+ {k:"mud",label:"Mud cut · 320 Hz Q1.4",min:-6,max:3,step:.1,def:-1.8,unit:"dB",hint:"Low-mid cleanup where kick, bass and vocal body collide."},
+ {k:"presence",label:"Presence · 3.8 kHz Q1.0",min:-3,max:6,step:.1,def:1.5,unit:"dB",hint:"Vocal / lead intelligibility region."},
+ {k:"deharsh",label:"Dynamic de-harsh · 4.8 kHz Q2",min:0,max:6,step:.1,def:2,unit:"dB max",hint:"Cut depth scales live with measured 4.8 kHz energy. No static dulling."},
+ {k:"air",label:"Air shelf · 10 kHz",min:-2,max:6,step:.1,def:2.2,unit:"dB",hint:"Top-end openness. Watch harshness and true peak."},
+ {k:"dynEq",label:"24-band skeleton EQ amount",min:0,max:100,step:1,def:55,unit:"%",hint:"How far the solved pink-skeleton correction is applied."},
+ {k:"compThr",label:"Glue threshold",min:-30,max:0,step:.5,def:-12,unit:"dB",hint:"Bus glue. Aim 1–3 dB gain reduction; the limiter should not do all the work."},
+ {k:"compRatio",label:"Glue ratio",min:1.5,max:6,step:.1,def:2.5,unit:":1",hint:"Higher = more crest loss. Penalised in the objective."},
+ {k:"compAtk",label:"Glue attack",min:1,max:100,step:1,def:20,unit:"ms",hint:"Slower attack preserves transients and punch."},
+ {k:"compRel",label:"Glue release",min:20,max:600,step:5,def:100,unit:"ms",hint:"Too fast pumps; too slow flattens. Crest-aware in the native core."},
+ {k:"sat",label:"Tanh saturation drive",min:0,max:40,step:1,def:12,unit:"%",hint:"ADAA in native core; 4× oversampled waveshaper here. Harmonics phase-locked to source."},
+ {k:"ceiling",label:"Limiter ceiling",min:-3,max:-0.1,step:.1,def:-1,unit:"dBTP",hint:"Guaranteed by the lookahead envelope on render/export."},
+ {k:"master",label:"Master volume",min:0,max:100,step:1,def:85,unit:"%",hint:"Monitor level. Does not affect export loudness."},
+];
+const params={}; PARAM_DEFS.forEach(d=>params[d.k]=d.def);
+
+/* ============================== source data ============================== */
+let source=null;          // {name,sr,L,R,dur}
+let analysis=null;        // source analysis
+let processedAnalysis=null;
+let eqCorrection=new Array(24).fill(0);
+let eqDeviation=new Array(24).fill(0);
+let decision=null;
+let faultEntries=[]; let faultSeq=0; let lastHash="00000000";
+let abMatchDb=0;
+
+function makeTestSignal(){
+  const sr=48000, dur=8, n=sr*dur, L=new Float32Array(n), R=new Float32Array(n);
+  const bpm=126, beat=60/bpm;
+  const chord=[220,261.63,329.63,392]; // A C E G
+  let lpL=0,lpR=0;
+  for(let i=0;i<n;i++){
+    const t=i/sr, bt=t%beat, bar=Math.floor(t/beat);
+    // kick: pitch drop sine, hot
+    let kick=0; if(bt<0.28){const f=120*Math.exp(-bt*22)+42; kick=Math.sin(2*Math.PI*f*bt)*Math.exp(-bt*11)*1.05}
+    // sub bass: wide / partly anti-phase below 120Hz (deliberate fault)
+    const bassNote=[55,55,65.41,49][Math.floor(bar/4)%4];
+    const bassEnv=0.55+0.45*Math.sin(2*Math.PI*(t/(beat*2)));
+    const bass=Math.sin(2*Math.PI*bassNote*t)*0.5*bassEnv;
+    const bassSide=Math.sin(2*Math.PI*bassNote*t+0.9)*0.34*bassEnv; // wide low end
+    // hats offbeat
+    const ht=(t+beat/2)%beat; let hat=0;
+    if(ht<0.05){const nz=Math.sin(i*12.9898)*43758.5453; hat=((nz-Math.floor(nz))*2-1)*Math.exp(-ht*90)*0.16}
+    // pad chord, slow attack
+    let pad=0; chord.forEach((f,ci)=>{pad+=Math.sin(2*Math.PI*f*t+ci*0.7)*0.055});
+    pad*=0.75+0.25*Math.sin(2*Math.PI*t/(beat*8));
+    // pluck lead, bright/harsh-ish presence
+    const step=Math.floor(t/(beat/2)), st=t%(beat/2);
+    const scale=[440,523.25,659.25,783.99,659.25,523.25,587.33,440];
+    const lf=scale[step%8];
+    const pluck=(Math.sin(2*Math.PI*lf*t)+0.55*Math.sin(2*Math.PI*lf*2*t)+0.4*Math.sin(2*Math.PI*lf*3.02*t))*Math.exp(-st*7)*0.20;
+    // mud build-up 300Hz
+    const mud=Math.sin(2*Math.PI*300*t)*0.10*(0.6+0.4*Math.sin(2*Math.PI*t/(beat*4)));
+    let l=kick+bass+bassSide+hat+pad+pluck+mud;
+    let r=kick+bass-bassSide*0.85+hat*0.9+pad*0.92+pluck*0.94+mud;
+    // gentle one-pole glue so it is not pure math harshness
+    lpL+=0.92*(l-lpL); lpR+=0.92*(r-lpR);
+    L[i]=clamp(lpL*1.15,-1.2,1.2); R[i]=clamp(lpR*1.15,-1.2,1.2);
+  }
+  return {name:"Built-in test signal — synthetic dance loop",sr,L,R,dur};
+}
+
+/* ============================== FFT + analysis ============================== */
+function fft(re,im){
+  const n=re.length;
+  for(let i=1,j=0;i<n;i++){let bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;
+    if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]]}}
+  for(let len=2;len<=n;len<<=1){
+    const ang=-2*Math.PI/len, wr=Math.cos(ang), wi=Math.sin(ang);
+    for(let i=0;i<n;i+=len){let cwr=1,cwi=0;
+      for(let k=0;k<len/2;k++){
+        const ur=re[i+k],ui=im[i+k],vr=re[i+k+len/2]*cwr-im[i+k+len/2]*cwi,vi=re[i+k+len/2]*cwi+im[i+k+len/2]*cwr;
+        re[i+k]=ur+vr;im[i+k]=ui+vi;re[i+k+len/2]=ur-vr;im[i+k+len/2]=ui-vi;
+        const nwr=cwr*wr-cwi*wi;cwi=cwr*wi+cwi*wr;cwr=nwr;
+      }}}
+}
+const BAND_CENTERS=Array.from({length:24},(_,i)=>30*Math.pow(16000/30,i/23));
+
+function biquadCoeffs(type,f,q,gainDb,sr){
+  const A=db2lin(gainDb/2), w=2*Math.PI*f/sr, cw=Math.cos(w), sw=Math.sin(w), al=sw/(2*q);
+  let b0,b1,b2,a0,a1,a2;
+  if(type==="highshelf"){const s=2*Math.sqrt(A)*al;
+    b0=A*((A+1)+(A-1)*cw+s);b1=-2*A*((A-1)+(A+1)*cw);b2=A*((A+1)+(A-1)*cw-s);
+    a0=(A+1)-(A-1)*cw+s;a1=2*((A-1)-(A+1)*cw);a2=(A+1)-(A-1)*cw-s;}
+  else if(type==="highpass"){b0=(1+cw)/2;b1=-(1+cw);b2=(1+cw)/2;a0=1+al;a1=-2*cw;a2=1-al;}
+  else{b0=1+al*A;b1=-2*cw;b2=1-al*A;a0=1+al/A;a1=-2*cw;a2=1-al/A;}
+  return [b0/a0,b1/a0,b2/a0,a1/a0,a2/a0];
+}
+function runBiquad(x,c){const y=new Float32Array(x.length);let x1=0,x2=0,y1=0,y2=0;
+  for(let i=0;i<x.length;i++){const v=c[0]*x[i]+c[1]*x1+c[2]*x2-c[3]*y1-c[4]*y2;x2=x1;x1=x[i];y2=y1;y1=v;y[i]=v}return y}
+
+function analyze(L,R,sr,quick){
+  const n=L.length;
+  let peak=0,sumSq=0,sumL=0,sumR=0,dot=0,sqL=0,sqR=0,monoSq=0,clip=0;
+  for(let i=0;i<n;i++){const l=L[i],r=R[i];
+    peak=Math.max(peak,Math.abs(l),Math.abs(r));
+    sumSq+=l*l+r*r;sumL+=l;sumR+=r;dot+=l*r;sqL+=l*l;sqR+=r*r;
+    const m=(l+r)/2;monoSq+=m*m;
+    if(Math.abs(l)>=0.999||Math.abs(r)>=0.999)clip++;
+  }
+  const rms=Math.sqrt(sumSq/(2*n)), monoRms=Math.sqrt(monoSq/n);
+  const corr=dot/Math.max(1e-12,Math.sqrt(sqL*sqR));
+  const dc=Math.max(Math.abs(sumL/n),Math.abs(sumR/n));
+  // true-peak estimate: 4x cubic (Catmull-Rom) interpolation
+  let tp=peak;
+  const step=(quick||n>sr*20)?2:1;
+  for(const ch of [L,R]) for(let i=1;i<n-2;i+=step){
+    const p0=ch[i-1],p1=ch[i],p2=ch[i+1],p3=ch[i+2];
+    for(const t of [0.25,0.5,0.75]){
+      const v=0.5*((2*p1)+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t*t+(-p0+3*p1-3*p2+p3)*t*t*t);
+      const a=Math.abs(v); if(a>tp)tp=a;
+    }}
+  // K-weighted loudness approximation (BS.1770 shelf + HP, ungated + simple gate)
+  const shelf=biquadCoeffs("highshelf",1681.97,0.7071,3.999,sr);
+  const hp=biquadCoeffs("highpass",38.135,0.5,0,sr);
+  const kL=runBiquad(runBiquad(L,shelf),hp), kR=runBiquad(runBiquad(R,shelf),hp);
+  const block=Math.floor(sr*0.4); let blocks=[];
+  for(let s=0;s+block<=n;s+=Math.floor(block/4)){
+    let e=0;for(let i=s;i<s+block;i++)e+=kL[i]*kL[i]+kR[i]*kR[i];
+    blocks.push(e/block);
+  }
+  if(!blocks.length)blocks=[rms*rms*2];
+  const ungated=blocks.reduce((a,b)=>a+b,0)/blocks.length;
+  const gate=ungated*Math.pow(10,-1); // -10 LU relative gate
+  const gated=blocks.filter(b=>b>gate);
+  const meanE=gated.length?gated.reduce((a,b)=>a+b,0)/gated.length:ungated;
+  const lufs=-0.691+10*Math.log10(Math.max(meanE,1e-12));
+  // noise floor: quietest decile of 100ms windows
+  const wlen=Math.floor(sr*0.1), wins=[];
+  for(let s=0;s+wlen<=n;s+=wlen){let e=0;for(let i=s;i<s+wlen;i+=4)e+=L[i]*L[i]+R[i]*R[i];wins.push(Math.sqrt(e/(wlen/2)))}
+  wins.sort((a,b)=>a-b);
+  const noise=wins.length?wins[Math.floor(wins.length*0.05)]:0;
+  const medianWin=wins.length?wins[Math.floor(wins.length/2)]:0;
+  const hasQuiet=medianWin>0&&lin2db(medianWin)-lin2db(noise)>12;
+  // spectral: averaged FFT windows, mid + side
+  const N=4096, maxWin=quick?14:56;
+  const hop=Math.max(N,Math.floor(n/maxWin));
+  const mag=new Float64Array(N/2), sideMag=new Float64Array(N/2), midMag=new Float64Array(N/2);
+  let winCount=0;
+  const hann=new Float64Array(N); for(let i=0;i<N;i++)hann[i]=0.5-0.5*Math.cos(2*Math.PI*i/(N-1));
+  for(let s=0;s+N<=n;s+=hop){
+    for(const [arr,out] of [["side",sideMag],["mid",midMag]]){
+      const re=new Float64Array(N),im=new Float64Array(N);
+      for(let i=0;i<N;i++){const l=L[s+i],r=R[s+i];
+        re[i]=(arr==="side"?(l-r)/2:arr==="mid"?(l+r)/2:(l+r)/2)*hann[i];}
+      fft(re,im);
+      for(let k=0;k<N/2;k++)out[k]+=Math.sqrt(re[k]*re[k]+im[k]*im[k]);
+    }
+    winCount++; if(winCount>=maxWin)break;
+  }
+  for(let k=0;k<N/2;k++)mag[k]=midMag[k];
+  const binHz=sr/N;
+  const bandDb=BAND_CENTERS.map((c,i)=>{
+    const lo=i===0?20:Math.sqrt(BAND_CENTERS[i-1]*c), hi=i===23?20000:Math.sqrt(c*BAND_CENTERS[i+1]);
+    let e=0,cnt=0;
+    for(let k=Math.max(1,Math.floor(lo/binHz));k<Math.min(N/2,Math.ceil(hi/binHz));k++){e+=mag[k]*mag[k];cnt++}
+    return 10*Math.log10(Math.max(e/Math.max(cnt,1),1e-12));
+  });
+  // pink skeleton: fit line (dB vs log f) with slope constrained near pink, corridor deviation
+  const xs=BAND_CENTERS.map(c=>Math.log2(c/1000));
+  const mx=xs.reduce((a,b)=>a+b,0)/24, my=bandDb.reduce((a,b)=>a+b,0)/24;
+  let num=0,den=0; xs.forEach((x,i)=>{num+=(x-mx)*(bandDb[i]-my);den+=(x-mx)*(x-mx)});
+  let slope=clamp(den?num/den:-3,-6,-1.5); // adaptive, bounded: track keeps identity
+  const skeleton=xs.map(x=>my+slope*(x-mx));
+  const deviation=bandDb.map((v,i)=>v-skeleton[i]);
+  const corridorErr=Math.sqrt(deviation.reduce((a,d)=>a+Math.pow(Math.max(0,Math.abs(d)-2.5),2),0)/24);
+  // harshness 2-5k excess vs skeleton
+  const harshIdx=BAND_CENTERS.map((c,i)=>[c,i]).filter(([c])=>c>=1800&&c<=5600).map(([,i])=>i);
+  const harsh=harshIdx.reduce((a,i)=>a+deviation[i],0)/harshIdx.length;
+  // resonance: max band vs neighbours
+  let resonance=0,resFreq=0;
+  for(let i=1;i<23;i++){const d=bandDb[i]-(bandDb[i-1]+bandDb[i+1])/2;if(d>resonance){resonance=d;resFreq=BAND_CENTERS[i]}}
+  // low side energy ratio <120Hz
+  let lowSide=0,lowTot=0;
+  for(let k=1;k<N/2;k++){const f=k*binHz;if(f<130){lowSide+=sideMag[k]*sideMag[k];lowTot+=midMag[k]*midMag[k]+sideMag[k]*sideMag[k]}}
+  const lowSideRatio=lowTot>0?lowSide/lowTot:0;
+  const tilt=slope; // dB/oct fitted
+  return {
+    peakDb:lin2db(peak), truePeakDb:lin2db(tp), rmsDb:lin2db(rms), lufs,
+    crestDb:lin2db(peak)-lin2db(rms), corr, dcDb:lin2db(dc),
+    monoLossDb:lin2db(monoRms)-lin2db(rms), clipPct:100*clip/n,
+    noiseDb:lin2db(noise),hasQuiet, bandDb, deviation, skeleton, corridorErr,
+    harshDb:harsh, resonanceDb:resonance, resFreq, lowSideRatio, tiltDbOct:tilt,
+  };
+}
+
+/* solve correction against summed response (Gauss-Seidel, Gaussian band overlap) */
+function solveCorrection(deviation){
+  const target=deviation.map(d=>clamp(-d*0.75,-6,6));
+  const g=new Array(24).fill(0);
+  const overlap=(i,j)=>Math.exp(-Math.pow((i-j)/1.6,2));
+  for(let iter=0;iter<60;iter++){
+    for(let i=0;i<24;i++){
+      let s=0; for(let j=0;j<24;j++) if(j!==i)s+=overlap(i,j)*g[j];
+      g[i]=clamp(target[i]-s*0.55,-7,7);
+    }}
+  return g;
+}
+
+/* ============================== audio graph ============================== */
+let AC=null, live=null, playing=false, playOffset=0, playStartAt=0, monitorMode="proc", loopOn=false;
+function ensureCtx(){ if(!AC) AC=new (window.AudioContext||window.webkitAudioContext)({sampleRate:48000}); if(AC.state==="suspended")AC.resume(); return AC; }
+function bufferFrom(ctx,L,R,sr){
+  const b=ctx.createBuffer(2,L.length,sr); b.copyToChannel(L,0); b.copyToChannel(R,1); return b;
+}
+function satCurve(drivePct){
+  const k=1+drivePct/100*9, curve=new Float32Array(1024);
+  const norm=Math.tanh(k);
+  for(let i=0;i<1024;i++){const x=i/511.5-1;curve[i]=Math.tanh(k*x)/norm}
+  return curve;
+}
+function buildChain(ctx,p,offline){
+  const input=ctx.createGain();
+  const dc=ctx.createBiquadFilter(); dc.type="highpass"; dc.frequency.value=12; dc.Q.value=0.707;
+  const trim=ctx.createGain(); trim.gain.value=db2lin(p.trim);
+  // mono-maker M/S
+  const split=ctx.createChannelSplitter(2);
+  const midL=ctx.createGain(),midR=ctx.createGain(),sideL=ctx.createGain(),sideR=ctx.createGain();
+  midL.gain.value=.5;midR.gain.value=.5;sideL.gain.value=.5;sideR.gain.value=-.5;
+  const mid=ctx.createGain(), side=ctx.createGain();
+  const sideHP=ctx.createBiquadFilter(); sideHP.type="highpass"; sideHP.frequency.value=p.monoHz; sideHP.Q.value=0.707;
+  const sideGain=ctx.createGain(); sideGain.gain.value=p.width/100;
+  const merge=ctx.createChannelMerger(2);
+  const outL_mid=ctx.createGain(),outR_mid=ctx.createGain(),outL_side=ctx.createGain(),outR_side=ctx.createGain();
+  outR_side.gain.value=-1;
+  input.connect(dc); dc.connect(trim); trim.connect(split);
+  split.connect(midL,0); split.connect(midR,1); split.connect(sideL,0); split.connect(sideR,1);
+  midL.connect(mid); midR.connect(mid); sideL.connect(side); sideR.connect(side);
+  side.connect(sideHP); sideHP.connect(sideGain);
+  mid.connect(outL_mid); mid.connect(outR_mid); sideGain.connect(outL_side); sideGain.connect(outR_side);
+  outL_mid.connect(merge,0,0); outL_side.connect(merge,0,0);
+  outR_mid.connect(merge,0,1); outR_side.connect(merge,0,1);
+  // EQ
+  const mk=(type,f,q,g)=>{const b=ctx.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=q;b.gain.value=g;return b};
+  const mud=mk("peaking",320,1.4,p.mud);
+  const pres=mk("peaking",3800,1.0,p.presence);
+  const deharsh=mk("peaking",4800,2.0,-p.deharsh*0.5);
+  const air=mk("highshelf",10000,0.707,p.air);
+  merge.connect(mud); mud.connect(pres); pres.connect(deharsh); deharsh.connect(air);
+  // 24-band skeleton EQ
+  let node=air; const dynBands=[];
+  for(let i=0;i<24;i++){
+    const b=mk("peaking",BAND_CENTERS[i],2.2,eqCorrection[i]*p.dynEq/100);
+    node.connect(b); node=b; dynBands.push(b);
+  }
+  const comp=ctx.createDynamicsCompressor();
+  comp.threshold.value=p.compThr; comp.ratio.value=p.compRatio;
+  comp.attack.value=p.compAtk/1000; comp.release.value=p.compRel/1000; comp.knee.value=6;
+  node.connect(comp);
+  const sat=ctx.createWaveShaper(); sat.curve=satCurve(p.sat); sat.oversample="4x";
+  comp.connect(sat);
+  let tail=sat, limiter=null;
+  if(!offline){
+    limiter=ctx.createDynamicsCompressor();
+    limiter.threshold.value=p.ceiling; limiter.ratio.value=20; limiter.knee.value=0;
+    limiter.attack.value=0.001; limiter.release.value=0.12;
+    sat.connect(limiter); tail=limiter;
+  }
+  const output=ctx.createGain();
+  tail.connect(output);
+  return {input,output,trim,sideHP,sideGain,mud,pres,deharsh,air,dynBands,comp,sat,limiter};
+}
+function applyLive(){
+  if(!live||!live.chain)return;
+  const c=live.chain,t=AC.currentTime;
+  const set=(param,v)=>param.setTargetAtTime(v,t,0.03);
+  set(c.trim.gain,db2lin(params.trim));
+  set(c.sideHP.frequency,params.monoHz);
+  set(c.sideGain.gain,params.width/100);
+  set(c.mud.gain,params.mud); set(c.pres.gain,params.presence); set(c.air.gain,params.air);
+  c.dynBands.forEach((b,i)=>set(b.gain,eqCorrection[i]*params.dynEq/100));
+  set(c.comp.threshold,params.compThr); set(c.comp.ratio,params.compRatio);
+  set(c.comp.attack,params.compAtk/1000); set(c.comp.release,params.compRel/1000);
+  c.sat.curve=satCurve(params.sat);
+  if(c.limiter)set(c.limiter.threshold,params.ceiling);
+  if(live.master)set(live.master.gain,params.master/100);
+  if(live.bypassGain&&monitorMode==="bypass")set(live.bypassGain.gain,db2lin(abMatchDb));
+}
+function stopSource(){
+  if(live&&live.src){try{live.src.onended=null;live.src.stop()}catch(e){} live.src=null}
+}
+function startPlayback(offset){
+  ensureCtx(); stopSource();
+  const ctx=AC;
+  if(!live){
+    const chain=buildChain(ctx,params,false);
+    const procGain=ctx.createGain(), bypassGain=ctx.createGain(), residGain=ctx.createGain();
+    const invert=ctx.createGain(); invert.gain.value=-1;
+    const analyser=ctx.createAnalyser(); analyser.fftSize=4096; analyser.smoothingTimeConstant=0.78;
+    const splitA=ctx.createChannelSplitter(2);
+    const anL=ctx.createAnalyser(),anR=ctx.createAnalyser(); anL.fftSize=2048; anR.fftSize=2048;
+    const master=ctx.createGain(); master.gain.value=params.master/100;
+    chain.output.connect(procGain); chain.output.connect(residGain);
+    invert.connect(residGain);
+    procGain.connect(analyser); bypassGain.connect(analyser); residGain.connect(analyser);
+    analyser.connect(master); master.connect(ctx.destination);
+    analyser.connect(splitA); splitA.connect(anL,0); splitA.connect(anR,1);
+    live={chain,procGain,bypassGain,residGain,invert,analyser,anL,anR,master,src:null};
+    setMonitor(monitorMode,true);
+  }
+  const src=ctx.createBufferSource();
+  src.buffer=bufferFrom(ctx,source.L,source.R,source.sr);
+  src.loop=loopOn;
+  src.connect(live.chain.input);
+  src.connect(live.bypassGain);
+  src.connect(live.invert);
+  src.onended=()=>{ if(playing&&!loopOn){playing=false;playOffset=0;$("playBtn").textContent="▶";drawWave()} };
+  src.start(0,offset%source.dur);
+  live.src=src; playStartAt=ctx.currentTime; playOffset=offset;
+  playing=true; $("playBtn").textContent="❚❚";
+  applyLive();
+}
+function currentTime(){
+  if(!source)return 0;
+  if(!playing||!AC)return playOffset;
+  let t=playOffset+(AC.currentTime-playStartAt);
+  if(loopOn)t%=source.dur; else t=Math.min(t,source.dur);
+  return t;
+}
+function setMonitor(mode,instant){
+  monitorMode=mode;
+  document.querySelectorAll("[data-mode]").forEach(b=>b.classList.toggle("on",b.dataset.mode===mode));
+  if(!live||!AC)return;
+  const t=AC.currentTime, tc=instant?0.001:0.03;
+  live.procGain.gain.setTargetAtTime(mode==="proc"?1:0,t,tc);
+  live.bypassGain.gain.setTargetAtTime(mode==="bypass"?db2lin(abMatchDb):0,t,tc);
+  live.residGain.gain.setTargetAtTime(mode==="resid"?1:0,t,tc);
+}
+
+/* ============================== offline render + limiter ============================== */
+async function renderOffline(p,L,R,sr){
+  const len=L.length;
+  const ctx=new OfflineAudioContext(2,len,48000);
+  const chain=buildChain(ctx,p,true);
+  const src=ctx.createBufferSource();
+  src.buffer=bufferFrom(ctx,L,R,sr);
+  src.connect(chain.input); chain.output.connect(ctx.destination);
+  src.start(0);
+  const buf=await ctx.startRendering();
+  const oL=new Float32Array(buf.getChannelData(0)), oR=new Float32Array(buf.getChannelData(1));
+  applyLookaheadLimiter(oL,oR,48000,p.ceiling);
+  return {L:oL,R:oR,sr:48000};
+}
+function applyLookaheadLimiter(L,R,sr,ceilingDb){
+  const ceil=db2lin(ceilingDb-0.25), n=L.length, look=Math.floor(sr*0.005); // 0.4 dB inter-sample safety margin so estimated true peak stays under ceiling
+  const peak=new Float32Array(n);
+  for(let i=0;i<n;i++)peak[i]=Math.max(Math.abs(L[i]),Math.abs(R[i]));
+  // sliding window max over [i, i+look]
+  const gain=new Float32Array(n).fill(1);
+  const deque=[];
+  for(let i=n-1;i>=0;i--){
+    while(deque.length&&peak[deque[deque.length-1]]<=peak[i])deque.pop();
+    deque.push(i);
+    while(deque.length&&deque[0]>i+look)deque.shift();
+    const m=peak[deque[0]];
+    gain[i]=m>ceil?ceil/m:1;
+  }
+  // smooth: backward attack ramp, forward release
+  const atk=Math.exp(-1/(sr*0.001)), rel=Math.exp(-1/(sr*0.08));
+  for(let i=n-2;i>=0;i--) if(gain[i]>gain[i+1]) gain[i]=gain[i+1]+(gain[i]-gain[i+1])*(1-atk)*0+Math.min(gain[i],gain[i+1]+(1-gain[i+1])*0.02);
+  let g=1;
+  for(let i=0;i<n;i++){
+    if(gain[i]<g)g=gain[i]; else g=gain[i]+(g-gain[i])*rel;
+    L[i]*=g; R[i]*=g;
+  }
+  // final safety clamp at ceiling (should be inaudible; guarantees spec)
+  for(let i=0;i<n;i++){L[i]=clamp(L[i],-ceil,ceil);R[i]=clamp(R[i],-ceil,ceil)}
+  // measured true-peak trim: estimate inter-sample peak (4x cubic, same estimator
+  // as the meter) and scale down by any excess so TP <= ceiling by measurement
+  let tp=0;
+  for(const ch of [L,R]) for(let i=1;i<n-2;i++){
+    const p0=ch[i-1],p1=ch[i],p2=ch[i+1],p3=ch[i+2];
+    for(const t of [0.25,0.5,0.75]){
+      const v=Math.abs(0.5*((2*p1)+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t*t+(-p0+3*p1-3*p2+p3)*t*t*t));
+      if(v>tp)tp=v;
+    }}
+  const ceilLin=db2lin(ceilingDb);
+  if(tp>ceilLin){const g=ceilLin/tp*0.999; for(let i=0;i<n;i++){L[i]*=g;R[i]*=g}}
+}
+function excerpt(L,R,sr,seconds){
+  const want=Math.min(L.length,Math.floor(sr*seconds));
+  if(want>=L.length)return {L,R};
+  const win=Math.floor(sr*0.5); let best=0,bestE=-1;
+  for(let s=0;s+want<=L.length;s+=win){
+    let e=0;for(let i=s;i<s+want;i+=16)e+=L[i]*L[i]+R[i]*R[i];
+    if(e>bestE){bestE=e;best=s}
+  }
+  return {L:L.slice(best,best+want),R:R.slice(best,best+want)};
+}
+
+/* ============================== fault protocol ============================== */
+function computeFaults(a,p){
+  const F=[];
+  const add=(code,measured,threshold,unit,sev,conf,fix)=>F.push({code,measured,threshold,unit,delta:measured-threshold,sev,conf,fix});
+  add("TP-EXCESS",a.truePeakDb,p.ceiling,"dBTP*",a.truePeakDb>p.ceiling+0.05?"high":a.truePeakDb>p.ceiling-0.3?"low":"ok",0.9,
+    a.truePeakDb>p.ceiling?`Reduce the signal <b>into</b> the limiter by <b>${fmt(a.truePeakDb-p.ceiling,2)} dB</b> (input trim −${fmt(a.truePeakDb-p.ceiling,2)} dB, or let the envelope absorb exactly that much gain reduction). The ceiling itself stays at ${fmt(p.ceiling,1)} dBTP: TP_new = TP_measured − excess. Expected: TP ≤ ${fmt(p.ceiling,1)} dBTP after lookahead envelope. Cost: 5 ms latency, ~0 CPU.`:"True peak inside ceiling with headroom. No correction; guardrail stays armed.");
+  add("MONO-LOSS",a.monoLossDb,-3,"dB",a.monoLossDb<-6?"high":a.monoLossDb<-3?"med":"ok",0.95,
+    a.monoLossDb<-3?`Mono fold-down loses <b>${fmt(-a.monoLossDb,1)} dB</b>. Raise mono-maker toward ${Math.min(250,Math.round(p.monoHz+40))} Hz and/or cut width by ${Math.round(clamp((-a.monoLossDb-3)*8,5,40))}%: width_max ≈ 100·10^(loss/20). Expected: mono loss ≥ −3 dB. Cost: none.`:"Mono fold-down healthy. Width may stay; objective still guards it.");
+  add("CREST-COLLAPSE",a.crestDb,6,"dB",a.crestDb<5?"high":a.crestDb<7?"med":"ok",0.9,
+    a.crestDb<7?`Crest ${fmt(a.crestDb,1)} dB is low. Back glue ratio toward 2:1, raise threshold ${fmt(clamp(7-a.crestDb,1,6),1)} dB, slow attack: Δcrest ≈ ΔGR. Expected: +1–2 dB crest at equal LUFS. Cost: −0.5 LUFS, repaid by limiter.`:"Dynamics preserved. Distributed gain reduction is working.");
+  add("HARSHNESS",a.harshDb,2,"dB",a.harshDb>4?"high":a.harshDb>2?"med":"ok",0.85,
+    a.harshDb>2?`2–5 kHz sits <b>${sgn(a.harshDb,1)} dB</b> over skeleton. Dynamic de-harsh depth = excess × 0.8 = <b>${fmt(a.harshDb*0.8,1)} dB</b> at 4.8 kHz Q2, only when energy present. Expected: harshness → corridor, presence intact. Cost: negligible.`:"Presence region inside corridor. De-harsh stays as guard only.");
+  add("RESONANCE",a.resonanceDb,4,"dB",a.resonanceDb>7?"high":a.resonanceDb>4?"med":"ok",0.8,
+    a.resonanceDb>4?`Narrow peak <b>${sgn(a.resonanceDb,1)} dB</b> near ${Math.round(a.resFreq)} Hz vs neighbours. Target residual +2.5 dB (inside threshold with margin): notch depth = −(measured−2.5)×0.8 = <b>${fmt(-(a.resonanceDb-2.5)*0.8,1)} dB</b> at that band. Expected: resonance ≈ +2.5 dB, no watery artifact (minimum-phase, static). Cost: none.`:"No dominant narrow resonance detected.");
+  add("PHASE-INCOHERENCE",a.corr,0.3,"corr",a.corr<0?"high":a.corr<0.3?"med":"ok",0.95,
+    a.corr<0.3?`L/R correlation ${fmt(a.corr,2)}. Mono-maker + width limit first; native core adds fractional-delay/allpass rotation. Expected: corr ≥ +0.3, mono loss improves with it. Cost: none here.`:"Stereo image phase-coherent.");
+  add("DC-OFFSET",a.dcDb,-60,"dBFS",a.dcDb>-40?"high":a.dcDb>-60?"low":"ok",0.99,
+    a.dcDb>-60?`DC at ${fmt(a.dcDb,1)} dBFS wastes headroom. 12 Hz high-pass already first in chain; expected DC → &lt; −80 dBFS after render. Cost: none.`:"DC negligible; 12 Hz guard in place.");
+  add("SPECTRAL-TILT",a.tiltDbOct,-3,"dB/oct",Math.abs(a.tiltDbOct+3)>2.5?"med":"ok",0.85,
+    Math.abs(a.tiltDbOct+3)>2.5?`Fitted tilt ${fmt(a.tiltDbOct,1)} dB/oct vs pink −3. Skeleton fit is slope-bounded so identity survives; correction distributed across 24 bands, max ±6 dB/band. Expected: corridor error ↓ without forcing pink. Cost: 24 biquads.`:"Tilt within adaptive corridor. Skeleton only trims deviations.");
+  add("LOWEND-MASKING",a.lowSideRatio*100,15,"% side <130Hz",a.lowSideRatio>0.35?"high":a.lowSideRatio>0.15?"med":"ok",0.9,
+    a.lowSideRatio>0.15?`<b>${fmt(a.lowSideRatio*100,0)}%</b> of sub-130 Hz energy is side signal — it cancels in mono and eats club headroom. Mono-maker at ${Math.round(p.monoHz)} Hz removes it: expected side ratio → &lt;5% below crossover, +mono punch. Cost: none.`:"Low end already mono-dominant.");
+  add("CLIPPING",a.clipPct,0.01,"% samples",a.clipPct>0.1?"high":a.clipPct>0.01?"med":"ok",1,
+    a.clipPct>0.01?`<b>${fmt(a.clipPct,3)}%</b> of samples are over-range (≥ −0.01 dBFS, peak ${fmt(a.peakDb,2)} dBFS in float). Over-range alone does not prove flat-topped clipping, but it will clip on any fixed-point export. Nothing restores truly clipped peaks honestly; trim −${fmt(Math.max(1,a.truePeakDb-p.ceiling),1)} dB and let saturation/limiter reshape. Native: spectral inpainting for damaged regions. Cost: loudness repaid downstream.`:"No clipped samples in source.");
+  add("NOISE-FLOOR",a.noiseDb,-60,"dBFS",!a.hasQuiet?"ok":a.noiseDb>-45?"med":"ok",a.hasQuiet?0.75:0.4,
+    !a.hasQuiet?`No quiet section in this material (quietest windows ${fmt(a.noiseDb,1)} dBFS are programme, not floor) — detector not applicable, no correction. Re-check on a track with an intro/outro or pause.`
+    :a.noiseDb>-45?`Quiet-section floor ${fmt(a.noiseDb,1)} dBFS. Gentle downward expansion below −50 dBFS in native vocal cleaner; no hard gating (musical-noise rule). Expected: floor −6 dB, tails intact. Cost: low.`:"Noise floor clean.");
+  return F;
+}
+function renderFaults(a){
+  const faults=computeFaults(a,params);
+  $("faults").innerHTML=faults.map(f=>`
+    <div class="fault"><div class="head"><span class="code">${f.code}</span>
+    <span class="sev ${f.sev}">${f.sev==="ok"?"pass":f.sev}</span>
+    <span class="readout">confidence ${fmt(f.conf*100,0)}%</span></div>
+    <div class="nums">measured ${fmt(f.measured,2)} ${f.unit} · threshold ${fmt(f.threshold,2)} · Δ ${sgn(f.delta,2)}</div>
+    <div class="fix">${f.fix}</div></div>`).join("");
+  return faults;
+}
+function logFaults(faults,context){
+  const now=new Date().toISOString();
+  faults.forEach(f=>{
+    const entry={seq:++faultSeq,time:now,context,code:f.code,measured:+f.measured.toFixed(3),
+      threshold:f.threshold,delta:+f.delta.toFixed(3),severity:f.sev,confidence:f.conf,prev:lastHash};
+    entry.hash=fnv(JSON.stringify(entry));
+    lastHash=entry.hash;
+    faultEntries.push(entry);
+  });
+  $("faultLog").textContent=faultEntries.slice(-40).map(e=>JSON.stringify(e)).join("\n");
+}
+
+/* ============================== UI: metrics ============================== */
+function metricHTML(a){
+  const cls=(v,good,warn)=>v===null?"":good?"good":warn?"warn":"bad";
+  const items=[
+    ["Loudness LUFS*",fmt(a.lufs,1),"approx",cls(0,Math.abs(a.lufs-(+$("targetSel").value))<1.5,Math.abs(a.lufs-(+$("targetSel").value))<3.5)],
+    ["True peak*",fmt(a.truePeakDb,2),"dBTP est.",cls(0,a.truePeakDb<=params.ceiling+0.05,a.truePeakDb<=0)],
+    ["Sample peak",fmt(a.peakDb,2),"dBFS",""],
+    ["Crest factor",fmt(a.crestDb,1),"dB",cls(0,a.crestDb>=7,a.crestDb>=5)],
+    ["RMS",fmt(a.rmsDb,1),"dBFS",""],
+    ["L/R correlation",fmt(a.corr,2),"",cls(0,a.corr>=0.3,a.corr>=0)],
+    ["Mono fold-down",sgn(a.monoLossDb,1),"dB",cls(0,a.monoLossDb>=-3,a.monoLossDb>=-6)],
+    ["Harshness 2–5k",sgn(a.harshDb,1),"dB vs skeleton",cls(0,a.harshDb<=2,a.harshDb<=4)],
+    ["Corridor error",fmt(a.corridorErr,2),"dB RMS",cls(0,a.corridorErr<1,a.corridorErr<2)],
+    ["Low side energy",fmt(a.lowSideRatio*100,0),"% <130 Hz",cls(0,a.lowSideRatio<=0.15,a.lowSideRatio<=0.35)],
+    ["Resonance",sgn(a.resonanceDb,1),"dB @ "+Math.round(a.resFreq)+" Hz",cls(0,a.resonanceDb<=4,a.resonanceDb<=7)],
+    ["Noise floor",fmt(a.noiseDb,1),"dBFS",cls(0,a.noiseDb<=-60,a.noiseDb<=-45)],
+  ];
+  return items.map(([k,v,u,c])=>`<div class="metric ${c}"><div class="k">${k}</div><div class="v">${v} <span class="u">${u}</span></div></div>`).join("");
+}
+function renderCompare(){
+  if(!analysis||!processedAnalysis)return;
+  const rows=[
+    ["Loudness LUFS*",analysis.lufs,processedAnalysis.lufs,1],
+    ["True peak dBTP*",analysis.truePeakDb,processedAnalysis.truePeakDb,2],
+    ["Crest dB",analysis.crestDb,processedAnalysis.crestDb,1],
+    ["Mono loss dB",analysis.monoLossDb,processedAnalysis.monoLossDb,1],
+    ["Correlation",analysis.corr,processedAnalysis.corr,2],
+    ["Harshness dB",analysis.harshDb,processedAnalysis.harshDb,1],
+    ["Corridor error dB",analysis.corridorErr,processedAnalysis.corridorErr,2],
+    ["Low side %",analysis.lowSideRatio*100,processedAnalysis.lowSideRatio*100,0],
+  ];
+  $("compareWrap").style.display="";
+  $("compareTable").querySelector("tbody").innerHTML=rows.map(([k,a,b,d])=>
+    `<tr><td data-k="Measurement" style="font-family:var(--sans)">${k}</td><td data-k="Original">${fmt(a,d)}</td><td data-k="Mastered">${fmt(b,d)}</td><td data-k="Δ">${sgn(b-a,d)}</td></tr>`).join("");
+}
+
+/* ============================== canvases ============================== */
+function fitCanvas(cv){
+  const dpr=Math.min(2,window.devicePixelRatio||1), r=cv.getBoundingClientRect();
+  cv.width=Math.max(300,r.width*dpr); cv.height=cv.getBoundingClientRect().height*dpr;
+  const g=cv.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0);
+  return {g,w:r.width,h:cv.getBoundingClientRect().height};
+}
+let wavePeaks=[];
+function computePeaks(){
+  const cols=900, n=source.L.length, per=Math.floor(n/cols); wavePeaks=[];
+  for(let c=0;c<cols;c++){let mx=0;for(let i=c*per;i<(c+1)*per;i+=Math.max(1,Math.floor(per/40))){mx=Math.max(mx,Math.abs(source.L[i]),Math.abs(source.R[i]))}wavePeaks.push(mx)}
+}
+function drawWave(){
+  const cv=$("wave"),{g,w,h}=fitCanvas(cv);
+  g.clearRect(0,0,w,h);
+  const mid=h/2, prog=source?currentTime()/source.dur:0;
+  const bw=w/wavePeaks.length;
+  wavePeaks.forEach((p,i)=>{
+    const x=i*bw, ph=Math.max(1,p*(h/2-6));
+    g.fillStyle=(i/wavePeaks.length)<=prog?"#34d399":"rgba(34,211,238,.75)";
+    g.fillRect(x,mid-ph,Math.max(1,bw-0.4),ph*2);
+  });
+  g.fillStyle="rgba(255,255,255,.85)"; g.fillRect(prog*w-1,4,2,h-8);
+}
+let liveGR=new Array(24).fill(0);
+function drawEQ(){
+  const cv=$("eqviz"),{g,w,h}=fitCanvas(cv);
+  g.clearRect(0,0,w,h);
+  const padL=34,padR=8,padT=14,padB=30, iw=w-padL-padR, ih=h-padT-padB;
+  const y=db=>padT+ih/2-(db/12)*(ih/2);
+  // corridor
+  g.fillStyle="rgba(251,191,36,.10)"; g.fillRect(padL,y(2.5),iw,y(-2.5)-y(2.5));
+  g.strokeStyle="rgba(255,255,255,.18)"; g.beginPath();g.moveTo(padL,y(0));g.lineTo(w-padR,y(0));g.stroke();
+  g.fillStyle="#63769c"; g.font="10px ui-monospace,monospace";
+  [6,0,-6].forEach(db=>g.fillText((db>0?"+":"")+db,6,y(db)+3));
+  const bw=iw/24;
+  for(let i=0;i<24;i++){
+    const x=padL+i*bw, d=clamp(eqDeviation[i],-12,12);
+    g.fillStyle=Math.abs(d)<=2.5?"rgba(52,211,153,.8)":d>0?"rgba(251,113,133,.85)":"rgba(34,211,238,.85)";
+    const top=Math.min(y(d),y(0));
+    g.fillRect(x+2,top,bw-4,Math.max(2,Math.abs(y(d)-y(0))));
+    if(liveGR[i]>0.2){g.fillStyle="#a78bfa";g.fillRect(x+2,y(0)+3,bw-4,clamp(liveGR[i]*3,2,26))}
+    if(i%3===0||i===23){g.fillStyle="#63769c";const f=BAND_CENTERS[i];g.fillText(f>=1000?(f/1000).toFixed(f>=10000?0:1)+"k":Math.round(f)+"",x+1,h-12)}
+  }
+  // correction line
+  g.strokeStyle="#34d399";g.lineWidth=2.4;g.beginPath();
+  for(let i=0;i<24;i++){const x=padL+i*bw+bw/2, yy=y(clamp(eqCorrection[i]*params.dynEq/100,-12,12)); i?g.lineTo(x,yy):g.moveTo(x,yy)}
+  g.stroke(); g.lineWidth=1;
+  const maxDev=Math.max(...eqDeviation.map(Math.abs));
+  $("eqRead").textContent=`max deviation ${fmt(maxDev,1)} dB · correction range ${fmt(Math.min(...eqCorrection),1)}…${sgn(Math.max(...eqCorrection),1)} dB · amount ${params.dynEq}% · slope fit ${analysis?fmt(analysis.tiltDbOct,1):"—"} dB/oct (pink −3, bounded)`;
+}
+function drawSpectrum(){
+  const cv=$("spectrum"),{g,w,h}=fitCanvas(cv);
+  g.clearRect(0,0,w,h);
+  // pink slope reference
+  g.strokeStyle="rgba(251,191,36,.8)";g.setLineDash([5,5]);g.beginPath();
+  g.moveTo(0,h*0.18);g.lineTo(w,h*0.72);g.stroke();g.setLineDash([]);
+  if(live&&live.analyser&&playing){
+    const data=new Uint8Array(live.analyser.frequencyBinCount);
+    live.analyser.getByteFrequencyData(data);
+    g.beginPath();
+    for(let x=0;x<w;x++){
+      const f=30*Math.pow(16000/30,x/w);
+      const bin=Math.floor(f/(48000/2)*data.length);
+      const v=data[clamp(bin,0,data.length-1)]/255;
+      const yy=h-6-v*(h-20);
+      x?g.lineTo(x,yy):g.moveTo(x,yy);
+    }
+    g.strokeStyle="#22d3ee";g.lineWidth=2;g.stroke();g.lineWidth=1;
+    g.lineTo(w,h);g.lineTo(0,h);g.closePath();
+    g.fillStyle="rgba(34,211,238,.14)";g.fill();
+  }else{
+    g.fillStyle="#63769c";g.font="12px ui-monospace,monospace";
+    g.fillText("press play — live spectrum of the processed signal",14,h/2);
+  }
+}
+
+/* ============================== controls UI ============================== */
+function buildControls(){
+  $("controls").innerHTML=PARAM_DEFS.map(d=>`
+    <div class="ctl"><div class="row"><label for="ctl-${d.k}">${d.label}</label>
+    <span class="val" id="val-${d.k}"></span></div>
+    <input type="range" id="ctl-${d.k}" min="${d.min}" max="${d.max}" step="${d.step}" value="${params[d.k]}" aria-label="${d.label}">
+    <div class="hint">${d.hint}</div></div>`).join("");
+  PARAM_DEFS.forEach(d=>{
+    $("ctl-"+d.k).addEventListener("input",e=>{
+      params[d.k]=parseFloat(e.target.value);
+      syncControlLabels(); applyLive(); drawEQ();
+      processedAnalysis=null; // settings changed: compare is stale
+    });
+  });
+  syncControlLabels();
+}
+function syncControlLabels(){
+  PARAM_DEFS.forEach(d=>{
+    const el=$("ctl-"+d.k); if(el)el.value=params[d.k];
+    const v=$("val-"+d.k); if(v)v.textContent=(d.step<1?fmt(params[d.k],1):Math.round(params[d.k]))+" "+d.unit;
+  });
+}
+
+/* ============================== source loading ============================== */
+function loadSource(src,meta){
+  stopSource(); playing=false; playOffset=0; $("playBtn").textContent="▶";
+  source=src; processedAnalysis=null; decision=null;
+  $("srcName").textContent=src.name;
+  $("srcMeta").textContent=meta;
+  $("tDur").textContent=fmtTime(src.dur); $("tCur").textContent="0:00.0";
+  computePeaks(); drawWave();
+  runAnalysis("source-load");
+}
+function fmtTime(s){const m=Math.floor(s/60),ss=s%60;return m+":"+(ss<10?"0":"")+ss.toFixed(1)}
+function runAnalysis(context){
+  analysis=analyze(source.L,source.R,source.sr,false);
+  eqDeviation=analysis.deviation.slice();
+  eqCorrection=solveCorrection(eqDeviation);
+  $("metrics").innerHTML=metricHTML(analysis);
+  const faults=renderFaults(analysis);
+  logFaults(faults,context);
+  drawEQ(); applyLive();
+  const bad=faults.filter(f=>f.sev==="high"||f.sev==="med").length;
+  setStatus("status",`Analysed ${source.name}: ${fmt(analysis.lufs,1)} LUFS* · TP ${fmt(analysis.truePeakDb,2)} dBTP* · crest ${fmt(analysis.crestDb,1)} dB · ${bad} fault(s) need correction. Fault log hash ${lastHash}.`);
+  return analysis;
+}
+
+/* ============================== one-button optimiser ============================== */
+function scoreCandidate(a,p,target,baseCrest){
+  let s=0; const parts={};
+  parts.loud=Math.pow(a.lufs-target,2)*3;
+  parts.tp=a.truePeakDb>p.ceiling+0.05?Math.pow((a.truePeakDb-p.ceiling)*6,2):0;
+  parts.crest=Math.pow(Math.max(0,baseCrest-a.crestDb-1.5),2)*1.2;
+  parts.mono=Math.pow(Math.max(0,-3-a.monoLossDb),2)*1.5;
+  parts.harsh=Math.pow(Math.max(0,a.harshDb-1.5),2)*1.4;
+  parts.corr=Math.pow(Math.max(0,0.25-a.corr),2)*30;
+  parts.corridor=Math.pow(a.corridorErr,2)*2.2;
+  parts.lowSide=Math.pow(Math.max(0,a.lowSideRatio-0.08)*10,2)*0.8;
+  Object.values(parts).forEach(v=>s+=v);
+  return {score:s,parts};
+}
+async function perfectMaster(){
+  if(!source)return;
+  const btn=$("perfectBtn"); btn.disabled=true;
+  $("prog").style.display="block";
+  const target=parseFloat($("targetSel").value);
+  const seed=parseInt($("seedIn").value||"1337",10);
+  const nCand=parseInt($("candSel").value,10);
+  const rng=mulberry32(seed);
+  if(!analysis)runAnalysis("pre-master");
+  const ex=excerpt(source.L,source.R,source.sr,8);
+  const baseCrest=analysis.crestDb;
+  // analytic initialisation from measured faults
+  const loudErr=target-analysis.lufs;
+  const analytic={...params,
+    trim:clamp(params.trim+loudErr*0.55,-12,12),
+    monoHz:analysis.lowSideRatio>0.15?Math.max(params.monoHz,140):params.monoHz,
+    width:analysis.monoLossDb<-3?clamp(params.width-(-analysis.monoLossDb-3)*7,40,150):params.width,
+    mud:clamp(params.mud-clamp(eqDeviation[9],-3,3)*0.4,-6,3),
+    deharsh:clamp(Math.max(params.deharsh,analysis.harshDb*0.8),0,6),
+    dynEq:clamp(params.dynEq+analysis.corridorErr*10,20,95),
+    compThr:clamp(-12-loudErr*0.8,-24,-4),
+  };
+  const candidates=[{...params,label:"current"}];
+  if(nCand>1)candidates.push({...analytic,label:"analytic"});
+  while(candidates.length<nCand){
+    const r=()=>rng()*2-1;
+    candidates.push({...analytic,label:"seeded",
+      trim:clamp(analytic.trim+r()*2.2,-12,12),
+      monoHz:clamp(analytic.monoHz+r()*45,40,220),
+      width:clamp(analytic.width+r()*22,40,150),
+      mud:clamp(analytic.mud+r()*1.6,-6,3),
+      presence:clamp(params.presence+r()*1.8,-3,6),
+      air:clamp(params.air+r()*1.8,-2,6),
+      deharsh:clamp(analytic.deharsh+r()*1.8,0,6),
+      dynEq:clamp(analytic.dynEq+r()*30,0,100),
+      compThr:clamp(analytic.compThr+r()*5,-28,-2),
+      compRatio:clamp(params.compRatio+r()*1.1,1.5,6),
+      compAtk:clamp(params.compAtk*(1+r()*0.7),2,90),
+      compRel:clamp(params.compRel*(1+r()*0.8),30,500),
+      sat:clamp(params.sat+r()*11,0,40),
+    });
+  }
+  const results=[];
+  for(let i=0;i<candidates.length;i++){
+    setStatus("perfectStatus",`Rendering + measuring candidate ${i+1}/${candidates.length} (seed ${seed})…`);
+    $("prog").firstElementChild.style.width=((i)/candidates.length*100)+"%";
+    await new Promise(r=>setTimeout(r,10)); // let UI paint
+    const p=candidates[i];
+    const rendered=await renderOffline(p,ex.L,ex.R,source.sr);
+    const a=analyze(rendered.L,rendered.R,48000,true);
+    const {score,parts}=scoreCandidate(a,p,target,baseCrest);
+    results.push({i,p,a,score,parts});
+  }
+  results.sort((x,y)=>x.score-y.score);
+  const best=results[0];
+  $("prog").firstElementChild.style.width="100%";
+  // apply best (keep master monitor level)
+  const keepMaster=params.master;
+  Object.assign(params,best.p); params.master=keepMaster;
+  syncControlLabels(); applyLive(); drawEQ();
+  decision={seed,targetLufs:target,excerptSeconds:8,candidateCount:nCand,
+    chosenIndex:best.i,chosenLabel:best.p.label,score:+best.score.toFixed(4),
+    scoreParts:Object.fromEntries(Object.entries(best.parts).map(([k,v])=>[k,+v.toFixed(4)])),
+    params:Object.fromEntries(PARAM_DEFS.map(d=>[d.k,+params[d.k].toFixed(3)])),
+    measured:{lufsApprox:+best.a.lufs.toFixed(2),truePeakEstDb:+best.a.truePeakDb.toFixed(2),
+      crestDb:+best.a.crestDb.toFixed(2),monoLossDb:+best.a.monoLossDb.toFixed(2),
+      harshDb:+best.a.harshDb.toFixed(2),corridorErrDb:+best.a.corridorErr.toFixed(2),corr:+best.a.corr.toFixed(3)},
+    allScores:results.map(r=>({i:r.i,label:r.p.label,score:+r.score.toFixed(3)})),
+    note:"Deterministic: same seed + same audio + same starting settings = same decision. LUFS/TP are web-preview approximations."};
+  // candidate table
+  $("candWrap").style.display="";
+  $("candTable").querySelector("tbody").innerHTML=results.map(r=>`
+    <tr class="${r===best?"best":""}"><td data-k="#">${r.i}${r===best?" ★":""}<br><span class="mut">${r.p.label}</span></td>
+    <td data-k="Score">${fmt(r.score,2)}</td><td data-k="LUFS*">${fmt(r.a.lufs,1)}</td>
+    <td data-k="True peak*">${fmt(r.a.truePeakDb,2)}</td><td data-k="Crest">${fmt(r.a.crestDb,1)}</td>
+    <td data-k="Mono loss">${sgn(r.a.monoLossDb,1)}</td><td data-k="Harsh">${sgn(r.a.harshDb,1)}</td>
+    <td data-k="Trim/Comp/Sat">${sgn(r.p.trim,1)} / ${fmt(r.p.compThr,0)}dB ${fmt(r.p.compRatio,1)}:1 / ${Math.round(r.p.sat)}%</td></tr>`).join("");
+  setStatus("perfectStatus",
+    `★ Candidate ${best.i} (${best.p.label}) wins · score ${fmt(best.score,2)} · ${fmt(best.a.lufs,1)} LUFS* (target ${target}) · TP ${fmt(best.a.truePeakDb,2)} dBTP* · crest ${fmt(best.a.crestDb,1)} dB · mono ${sgn(best.a.monoLossDb,1)} dB. Settings applied — override anything below. Rendering full track for A/B match…`);
+  await renderFullCompare();
+  btn.disabled=false;
+  setTimeout(()=>{$("prog").style.display="none"},600);
+}
+async function renderFullCompare(){
+  const rendered=await renderOffline(params,source.L,source.R,source.sr);
+  processedAnalysis=analyze(rendered.L,rendered.R,48000,false);
+  abMatchDb=clamp(processedAnalysis.lufs-analysis.lufs,-12,12);
+  $("abNote").textContent=`A/B loudness-matched: original plays at ${sgn(abMatchDb,1)} dB to match mastered ${fmt(processedAnalysis.lufs,1)} LUFS*. Residual solos processed − original.`;
+  renderCompare();
+  const faults=computeFaults(processedAnalysis,params);
+  logFaults(faults,"post-master");
+  const bad=faults.filter(f=>f.sev==="high").length;
+  setStatus("exportStatus",`Full render measured: ${fmt(processedAnalysis.lufs,1)} LUFS* · TP ${fmt(processedAnalysis.truePeakDb,2)} dBTP* (ceiling ${fmt(params.ceiling,1)}) · ${bad} high-severity fault(s) remain. Ready to export.`);
+  return rendered;
+}
+
+/* ============================== WAV encode ============================== */
+function encodeWav24(L,R,sr){
+  const n=L.length, bytes=44+n*2*3, buf=new ArrayBuffer(bytes), v=new DataView(buf);
+  const wstr=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  wstr(0,"RIFF");v.setUint32(4,bytes-8,true);wstr(8,"WAVE");wstr(12,"fmt ");
+  v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,2,true);
+  v.setUint32(24,sr,true);v.setUint32(28,sr*2*3,true);v.setUint16(32,6,true);v.setUint16(34,24,true);
+  wstr(36,"data");v.setUint32(40,n*6,true);
+  let o=44;
+  for(let i=0;i<n;i++)for(const ch of [L,R]){
+    let s=clamp(ch[i],-1,1); let iv=Math.round(s*8388607);
+    if(iv<0)iv+=16777216;
+    v.setUint8(o++,iv&255);v.setUint8(o++,(iv>>8)&255);v.setUint8(o++,(iv>>16)&255);
+  }
+  return new Blob([buf],{type:"audio/wav"});
+}
+
+/* ============================== events ============================== */
+$("playBtn").addEventListener("click",()=>{
+  if(!source)return;
+  if(playing){playOffset=currentTime();stopSource();playing=false;$("playBtn").textContent="▶"}
+  else startPlayback(playOffset>=source.dur-0.05?0:playOffset);
+});
+$("loopBtn").addEventListener("click",e=>{
+  loopOn=!loopOn; e.currentTarget.classList.toggle("on",loopOn);
+  e.currentTarget.setAttribute("aria-pressed",loopOn);
+  if(live&&live.src)live.src.loop=loopOn;
+});
+document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",()=>setMonitor(b.dataset.mode)));
+$("wave").addEventListener("click",e=>{
+  if(!source)return;
+  const r=e.currentTarget.getBoundingClientRect();
+  const t=clamp((e.clientX-r.left)/r.width,0,1)*source.dur;
+  if(playing)startPlayback(t); else {playOffset=t;drawWave()}
+  $("tCur").textContent=fmtTime(t);
+});
+$("fileIn").addEventListener("change",async e=>{
+  const file=e.target.files[0]; if(!file)return;
+  setStatus("status",`Decoding ${file.name} (${(file.size/1048576).toFixed(1)} MB) locally…`);
+  try{
+    const ctx=new (window.AudioContext||window.webkitAudioContext)({sampleRate:48000});
+    const buf=await ctx.decodeAudioData(await file.arrayBuffer());
+    const L=new Float32Array(buf.getChannelData(0));
+    const R=buf.numberOfChannels>1?new Float32Array(buf.getChannelData(1)):new Float32Array(L);
+    loadSource({name:file.name,sr:buf.sampleRate,L,R,dur:buf.duration},
+      `${buf.numberOfChannels} channel(s) · decoded at ${buf.sampleRate} Hz · ${fmtTime(buf.duration)} · processed locally, never uploaded.`);
+    ctx.close();
+  }catch(err){
+    setStatus("status",`Could not decode that file in this browser (${err.message}). WAV/MP3 work everywhere; FLAC depends on the browser.`);
+  }
+  e.target.value="";
+});
+$("testBtn").addEventListener("click",()=>{
+  loadSource(makeTestSignal(),"Synthetic dance loop generated in code at 48 kHz — kick, sub bass, hats, pad, pluck. Deliberately imperfect so the fault protocol has real work to do.");
+});
+$("analyzeBtn").addEventListener("click",()=>runAnalysis("manual"));
+$("renderBtn").addEventListener("click",async e=>{
+  e.currentTarget.disabled=true; setStatus("exportStatus","Rendering full track offline…");
+  await renderFullCompare(); e.currentTarget.disabled=false;
+});
+$("perfectBtn").addEventListener("click",()=>perfectMaster().catch(err=>{
+  setStatus("perfectStatus","Optimiser error: "+err.message); $("perfectBtn").disabled=false;
+}));
+$("resetBtn").addEventListener("click",()=>{
+  PARAM_DEFS.forEach(d=>params[d.k]=d.def);
+  syncControlLabels();applyLive();drawEQ();
+  setStatus("status","Reset to spec defaults.");
+});
+$("dlWav").addEventListener("click",async e=>{
+  e.currentTarget.disabled=true; setStatus("exportStatus","Rendering 48 kHz master with lookahead limiter…");
+  try{
+    const r=await renderOffline(params,source.L,source.R,source.sr);
+    const a=analyze(r.L,r.R,48000,true);
+    const base=source.name.replace(/\.[^.]+$/,"").replace(/[^\w\- ]+/g,"").trim()||"qleebo";
+    download(encodeWav24(r.L,r.R,48000),base+" — QLEEBO master 48k24.wav");
+    setStatus("exportStatus",`Exported 48 kHz/24-bit WAV · measured ${fmt(a.lufs,1)} LUFS* · TP ${fmt(a.truePeakDb,2)} dBTP* · ceiling ${fmt(params.ceiling,1)} dBTP guaranteed by envelope.`);
+  }catch(err){setStatus("exportStatus","Export error: "+err.message)}
+  e.currentTarget.disabled=false;
+});
+$("dlLog").addEventListener("click",()=>{
+  if(!faultEntries.length){setStatus("status","Fault log is empty — run analysis first.");return}
+  download(new Blob([faultEntries.map(e=>JSON.stringify(e)).join("\n")+"\n"],{type:"application/jsonl"}),"qleebo-fault-log.jsonl");
+});
+$("dlDecision").addEventListener("click",()=>{
+  const rec=decision||{note:"No PERFECT MIX + MASTER run yet this session.",params:{...params},seed:parseInt($("seedIn").value||"1337",10)};
+  download(new Blob([JSON.stringify(rec,null,2)],{type:"application/json"}),"qleebo-decision-record.json");
+});
+window.addEventListener("resize",()=>{drawWave();drawEQ();drawSpectrum()});
+
+/* ============================== live loop ============================== */
+function tick(){
+  requestAnimationFrame(tick);
+  if(source)$("tCur").textContent=fmtTime(currentTime());
+  if(playing&&live){
+    drawWave(); drawSpectrum();
+    const bufL=new Float32Array(live.anL.fftSize), bufR=new Float32Array(live.anR.fftSize);
+    live.anL.getFloatTimeDomainData(bufL); live.anR.getFloatTimeDomainData(bufR);
+    let pL=0,pR=0,dot=0,sL=0,sR=0;
+    for(let i=0;i<bufL.length;i++){pL=Math.max(pL,Math.abs(bufL[i]));pR=Math.max(pR,Math.abs(bufR[i]));dot+=bufL[i]*bufR[i];sL+=bufL[i]*bufL[i];sR+=bufR[i]*bufR[i]}
+    $("mL").style.width=clamp((lin2db(pL)+48)/48*100,0,100)+"%";
+    $("mR").style.width=clamp((lin2db(pR)+48)/48*100,0,100)+"%";
+    const corr=dot/Math.max(1e-12,Math.sqrt(sL*sR));
+    const gr=live.chain.comp?live.chain.comp.reduction:0;
+    $("liveRead").textContent=`corr ${fmt(corr,2)} · glue GR ${fmt(gr,1)} dB · ${monitorMode==="proc"?"mastered":monitorMode==="bypass"?"original (matched)":"residual"}`;
+    // dynamic de-harsh: scale cut with live 4.8k energy
+    const freq=new Uint8Array(live.analyser.frequencyBinCount);
+    live.analyser.getByteFrequencyData(freq);
+    const binOf=f=>clamp(Math.floor(f/24000*freq.length),0,freq.length-1);
+    const e48=freq[binOf(4800)]/255;
+    live.chain.deharsh.gain.setTargetAtTime(-params.deharsh*clamp((e48-0.35)*1.8,0,1),AC.currentTime,0.05);
+    // per-band GR estimate ticks
+    let changed=false;
+    for(let i=0;i<24;i++){
+      const e=freq[binOf(BAND_CENTERS[i])]/255;
+      const grEst=clamp((e-0.55)*Math.abs(eqCorrection[i])*params.dynEq/100*1.6,0,6);
+      if(Math.abs(grEst-liveGR[i])>0.25){liveGR[i]=grEst;changed=true}
+    }
+    if(changed)drawEQ();
+  }
+}
+
+/* ============================== init ============================== */
+buildControls();
+loadSource(makeTestSignal(),"Synthetic dance loop generated in code at 48 kHz — kick, sub bass, hats, pad, pluck. Deliberately imperfect: hot peaks, wide low end, harsh presence, so the fault protocol has real work to do. Upload your own track any time.");
+drawSpectrum();
+tick();
+</script>
+</body>
+</html>
