@@ -66,8 +66,12 @@
     }
     for (len = 2; len <= n; len <<= 1) {
       var ang = (invert ? 2 : -2) * Math.PI / len;
+      // Twiddles precomputed once per stage (identical values, bit-exact;
+      // was cos+sin per butterfly, the analysis freeze's main cost).
+      var twR = new Float64Array(len / 2), twI = new Float64Array(len / 2);
+      for (k = 0; k < len / 2; k++) { twR[k] = Math.cos(ang * k); twI[k] = Math.sin(ang * k); }
       for (i = 0; i < n; i += len) for (k = 0; k < len / 2; k++) {
-        var wr = Math.cos(ang * k), wi = Math.sin(ang * k);
+        var wr = twR[k], wi = twI[k];
         var ur = re[i + k], ui = im[i + k];
         var vr = re[i + k + len / 2] * wr - im[i + k + len / 2] * wi;
         var vi = re[i + k + len / 2] * wi + im[i + k + len / 2] * wr;
@@ -367,21 +371,26 @@
 
   async function enforceCeilingAsync(L, R, ceilingDb, opts) {
     opts = opts || {};
+    var tick = makeYielder(opts);
     for (var s0 = 0; s0 < L.length; s0++) {
       if (!isFinite(L[s0])) L[s0] = 0;
       if (R && !isFinite(R[s0])) R[s0] = 0;
+      if ((s0 & 262143) === 262143 && !(await tick(0.05 * s0 / Math.max(1, L.length)))) return null;
     }
-    var ceil = db2lin(ceilingDb - TP_MARGIN_DB), iterations = 0, gainDb = 0;
-    var tp = await truePeakLinAsync(R ? [L, R] : [L], opts);
+    var margin = opts.fast ? FAST_TP_MARGIN_DB : TP_MARGIN_DB;
+    var ceil = db2lin(ceilingDb - margin), iterations = 0, gainDb = 0;
+    var scan = opts.fast ? truePeakFastLinAsync : truePeakLinAsync;
+    var tp = await scan(R ? [L, R] : [L], opts);
     if (tp === null) return null;
     while (tp > ceil && iterations < 6) {
       var g = ceil / tp * 0.9995;
-      for (var i = 0; i < L.length; i++) { L[i] *= g; if (R) R[i] *= g; }
+      for (var i = 0; i < L.length; i++) { L[i] *= g; if (R) R[i] *= g;
+        if ((i & 262143) === 262143 && !(await tick(0.9))) return null; }
       gainDb += 20 * Math.log10(g); iterations++;
-      tp = await truePeakLinAsync(R ? [L, R] : [L], opts);
+      tp = await scan(R ? [L, R] : [L], opts);
       if (tp === null) return null;
     }
-    return { tpDb: lin2db(tp), iterations: iterations, gainDb: gainDb };
+    return { tpDb: lin2db(tp), iterations: iterations, gainDb: gainDb, fast: !!opts.fast, marginDb: margin };
   }
 
   /* ---------- TPDF dither + 24-bit WAV ---------- */
@@ -408,6 +417,35 @@
     return buf;
   }
 
+  /* Chunked-async yielder: every long stage slices work so no single
+     main-thread task exceeds budgetMs (default 12 ms); progress +
+     cancel are checked per slice. Manager hang fix 2026-12-16: yields
+     previously existed only BETWEEN stages, each stage froze the page
+     for seconds on a 30 s excerpt. */
+  function makeYielder(opts) {
+    opts = opts || {};
+    var budget = opts.budgetMs || 8, last = Date.now(), frac = 0;
+    return async function tick(f) {
+      if (f != null && f > frac) frac = f;
+      if (opts.onProgress) opts.onProgress(Math.min(1, frac));
+      if (opts.isCancelled && opts.isCancelled()) return false;
+      if (Date.now() - last >= budget) {
+        await new Promise(function (res) { setTimeout(res, 0); });
+        last = Date.now();
+        if (opts.isCancelled && opts.isCancelled()) return false;
+      }
+      return true;
+    };
+  }
+  async function drainGenAsync(gen, tick, f0, f1) {
+    var r = gen.next();
+    while (!r.done) {
+      if (!(await tick(f0 + (f1 - f0) * (r.value || 0)))) return null;
+      r = gen.next();
+    }
+    return r.value;
+  }
+
   /* ---------- correlation / mono / phase ---------- */
   function correlation(L, R) {
     var dot = 0, sl = 0, sr2 = 0, n = Math.min(L.length, R.length);
@@ -424,28 +462,32 @@
   }
   function invert(x) { var y = new Float64Array(x.length); for (var i = 0; i < x.length; i++) y[i] = -sanitize(x[i]); return y; }
   var BANDS = [[20, 120], [120, 500], [500, 2000], [2000, 6000], [6000, 16000]];
-  function bandCorrelation(L, R, sr) {
+  function* bandCorrelationGen(L, R, sr) {
     var N = 4096, hop = 2048;
     var acc = BANDS.map(function () { return { ll: 0, rr: 0, lr: 0 }; });
     var hann = new Float64Array(N);
     for (var i = 0; i < N; i++) hann[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1));
+    var binBand = new Int8Array(N / 2).fill(-1);
+    for (var k0 = 1; k0 < N / 2; k0++) { var f0 = k0 * sr / N;
+      for (var b0 = 0; b0 < BANDS.length; b0++) if (f0 >= BANDS[b0][0] && f0 < BANDS[b0][1]) binBand[k0] = b0; }
     var n = Math.min(L.length, R.length);
     if (n < N) { // zero-pad single frame rather than inventing
       var Lp = new Float64Array(N), Rp = new Float64Array(N);
       Lp.set(L); Rp.set(R); L = Lp; R = Rp; n = N;
     }
+    var reL = new Float64Array(N), imL = new Float64Array(N), reR = new Float64Array(N), imR = new Float64Array(N);
+    var frames = Math.max(1, Math.floor((n - N) / hop) + 1), fr = 0;
     for (var s = 0; s + N <= n; s += hop) {
-      var reL = new Float64Array(N), imL = new Float64Array(N), reR = new Float64Array(N), imR = new Float64Array(N);
+      imL.fill(0); imR.fill(0);
       for (i = 0; i < N; i++) { reL[i] = sanitize(L[s + i]) * hann[i]; reR[i] = sanitize(R[s + i]) * hann[i]; }
       fft(reL, imL); fft(reR, imR);
       for (var k = 1; k < N / 2; k++) {
-        var f = k * sr / N;
-        for (var b = 0; b < BANDS.length; b++) if (f >= BANDS[b][0] && f < BANDS[b][1]) {
-          acc[b].ll += reL[k] * reL[k] + imL[k] * imL[k];
-          acc[b].rr += reR[k] * reR[k] + imR[k] * imR[k];
-          acc[b].lr += reL[k] * reR[k] + imL[k] * imR[k]; // Re(L * conj(R))
-        }
+        var b = binBand[k]; if (b < 0) continue;
+        acc[b].ll += reL[k] * reL[k] + imL[k] * imL[k];
+        acc[b].rr += reR[k] * reR[k] + imR[k] * imR[k];
+        acc[b].lr += reL[k] * reR[k] + imL[k] * imR[k]; // Re(L * conj(R))
       }
+      yield (++fr) / frames;
     }
     return BANDS.map(function (bd, b) {
       var a = acc[b];
@@ -457,6 +499,14 @@
         monoLossDb: Math.max(-120, 10 * Math.log10(Math.max(pmono, 1e-20) / ref))
       };
     });
+  }
+  function bandCorrelation(L, R, sr) {
+    var g = bandCorrelationGen(L, R, sr), r = g.next();
+    while (!r.done) r = g.next();
+    return r.value;
+  }
+  async function bandCorrelationAsync(L, R, sr, opts) {
+    return drainGenAsync(bandCorrelationGen(L, R, sr), makeYielder(opts), 0, 1);
   }
   function crestDb(channels) {
     var peak = 0, ss = 0, cnt = 0;
@@ -666,18 +716,21 @@
     for (i = 0; i < n; i++) out[i] *= g;
     return out;
   }
-  function bandPowersDb(x, sr) {
+  function* bandPowersGen(x, sr) {
     var N = 16384, hop = 8192, centers = [];
     for (var i = 0; i < 20; i++) centers.push(100 * Math.pow(2, i / 3));
     var power = new Float64Array(N / 2), frames = 0;
     var hann = new Float64Array(N);
     for (i = 0; i < N; i++) hann[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1));
     var src = x.length >= N ? x : (function () { var p = new Float64Array(N); p.set(x); return p; })();
+    var re = new Float64Array(N), im = new Float64Array(N);
+    var totalFrames = Math.max(1, Math.floor((src.length - N) / hop) + 1);
     for (var s = 0; s + N <= src.length; s += hop) {
-      var re = new Float64Array(N), im = new Float64Array(N);
+      im.fill(0);
       for (i = 0; i < N; i++) re[i] = sanitize(src[s + i]) * hann[i];
       fft(re, im); frames++;
       for (var k = 0; k < N / 2; k++) power[k] += re[k] * re[k] + im[k] * im[k];
+      yield frames / totalFrames;
     }
     var binHz = sr / N;
     return centers.map(function (fc, idx) {
@@ -688,6 +741,14 @@
       // floored=true so silence is never read as a measured -200 dB band.
       return { fc: fc, db: 10 * Math.log10(Math.max(meanE, 1e-20)), floored: meanE <= 1e-20 };
     });
+  }
+  function bandPowersDb(x, sr) {
+    var g = bandPowersGen(x, sr), r = g.next();
+    while (!r.done) r = g.next();
+    return r.value;
+  }
+  async function bandPowersDbAsync(x, sr, opts) {
+    return drainGenAsync(bandPowersGen(x, sr), makeYielder(opts), 0, 1);
   }
   function smileyFromBandDev(dev, centers) {
     var lo = [], mid = [], hi = [];
@@ -705,7 +766,18 @@
   function pinkCompliance(x, sr) {
     var ss = 0; for (var i = 0; i < x.length; i++) ss += sanitize(x[i]) * sanitize(x[i]);
     if (ss / Math.max(x.length, 1) < 1e-12) return { score: null, reason: "silence", bands: [], slopeDbOct: null, rmsDevDb: null, smiley: false, smileyDb: 0 };
-    var bp = bandPowersDb(x, sr);
+    return pinkFromBp(bandPowersDb(x, sr));
+  }
+  async function pinkComplianceAsync(x, sr, opts) {
+    var tick = makeYielder(opts), ss = 0;
+    for (var i = 0; i < x.length; i++) { ss += sanitize(x[i]) * sanitize(x[i]);
+      if ((i & 131071) === 131071 && !(await tick(0.05 * i / Math.max(1, x.length)))) return null; }
+    if (ss / Math.max(x.length, 1) < 1e-12) return { score: null, reason: "silence", bands: [], slopeDbOct: null, rmsDevDb: null, smiley: false, smileyDb: 0 };
+    var bp = await bandPowersDbAsync(x, sr, opts);
+    if (!bp) return null;
+    return pinkFromBp(bp);
+  }
+  function pinkFromBp(bp) {
     var dbs = bp.map(function (b) { return b.db; }).slice().sort(function (a, b) { return a - b; });
     var median = dbs[Math.floor(dbs.length / 2)];
     var wsum = 0, esum = 0;
@@ -1214,6 +1286,40 @@
     if (g2.length) mean = g2.reduce(function (a, b) { return a + b; }, 0) / g2.length;
     return -0.691 + 10 * Math.log10(Math.max(mean, 1e-20));
   }
+  /* Chunked twin of lufsIntegrated: identical coefficients/gating/order. */
+  async function lufsIntegratedAsync(L, R, sr, opts) {
+    var tick = makeYielder(opts), kw = bs1770Coeffs(sr);
+    async function runChunked(x, c, f0) {
+      var y = new Float64Array(x.length), x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+      for (var i = 0; i < x.length; i++) { var v = sanitize(x[i]);
+        var o = c[0] * v + c[1] * x1 + c[2] * x2 - c[3] * y1 - c[4] * y2;
+        x2 = x1; x1 = v; y2 = y1; y1 = o; y[i] = o;
+        if ((i & 131071) === 131071 && !(await tick(f0 + 0.1 * i / Math.max(1, x.length)))) return null; }
+      return y;
+    }
+    var kL1 = await runChunked(L, kw.pre, 0); if (!kL1) return null;
+    var kL = await runChunked(kL1, kw.rlb, 0.1); if (!kL) return null;
+    var kR = null;
+    if (R) { var kR1 = await runChunked(R, kw.pre, 0.2); if (!kR1) return null;
+      kR = await runChunked(kR1, kw.rlb, 0.3); if (!kR) return null; }
+    var block = Math.max(1, Math.floor(sr * 0.4)), hop = Math.max(1, Math.floor(block * 0.25));
+    var energies = [];
+    for (var s0 = 0; s0 + 1 < kL.length; s0 += hop) {
+      var e = 0, n = Math.min(block, kL.length - s0);
+      for (var i2 = 0; i2 < n; i2++) { e += kL[s0 + i2] * kL[s0 + i2]; if (kR) e += kR[s0 + i2] * kR[s0 + i2]; }
+      energies.push(e / n); if (s0 + block >= kL.length) break;
+      if ((energies.length & 15) === 15 && !(await tick(0.4 + 0.6 * s0 / Math.max(1, kL.length)))) return null;
+    }
+    var gated = energies.filter(function (e) { return -0.691 + 10 * Math.log10(Math.max(e, 1e-20)) > -70; });
+    if (!gated.length) {
+      var m0 = energies.reduce(function (a, b) { return a + b; }, 0) / Math.max(energies.length, 1);
+      return m0 > 1e-18 ? -0.691 + 10 * Math.log10(m0) : null; }
+    var mean = gated.reduce(function (a, b) { return a + b; }, 0) / gated.length;
+    var rel = -0.691 + 10 * Math.log10(Math.max(mean, 1e-20)) - 10;
+    var g2 = gated.filter(function (e) { return -0.691 + 10 * Math.log10(Math.max(e, 1e-20)) > rel; });
+    if (g2.length) mean = g2.reduce(function (a, b) { return a + b; }, 0) / g2.length;
+    return -0.691 + 10 * Math.log10(Math.max(mean, 1e-20));
+  }
   function samplePeakDb(L, R) { var p = 0;
     for (var i = 0; i < L.length; i++) { var a = Math.abs(sanitize(L[i])); if (a > p) p = a;
       if (R) { var b = Math.abs(sanitize(R[i])); if (b > p) p = b; } }
@@ -1252,6 +1358,60 @@
         // Silent mid (silence or pure antiphase): no spectral state to
         // report. Nulls, never the flatness of the -200 dB floor reading
         // back as noisy ~= 1. Threshold = pinkCompliance silence gate.
+        if (midE / Math.max(L.length, 1) < 1e-12)
+          return { tonal: null, noisy: null, transient: null };
+        var flat = bp.length ? Math.exp(bp.reduce(function (a, b) { return a + b.db; }, 0) / bp.length / 10 * Math.LN10) /
+          Math.max(totE / bp.length, 1e-20) : 0;
+        var tonal = clamp(1 - flat, 0, 1), noisy = clamp(flat, 0, 1);
+        var transient = clamp(trans / Math.max(L.length / sr, 1e-9) / 20, 0, 1);
+        var sum = tonal + noisy + transient || 1;
+        return { tonal: tonal / sum, noisy: noisy / sum, transient: transient / sum };
+      })()
+    };
+  }
+  /* Chunked twin of autoAnalyse (light path): same quantities, same
+     accumulation order per sum; yields per budget slice. Returns null
+     on cancel. */
+  async function autoAnalyseAsync(L, R, sr, opts) {
+    opts = opts || {};
+    var tick = makeYielder(opts);
+    function sub(f0, f1) { return { budgetMs: opts.budgetMs, isCancelled: opts.isCancelled,
+      onProgress: function (f) { tick(f0 + (f1 - f0) * f); } }; }
+    R = R || L; var nMin = Math.min(L.length, R.length);
+    if (nMin < L.length) L = L.slice(0, nMin); if (nMin < R.length) R = R.slice(0, nMin);
+    var mid = new Float64Array(L.length), midE = 0, sideE = 0;
+    var dot = 0, sl = 0, sr2 = 0, pm = 0, peak = 0, ss = 0;
+    for (var i = 0; i < L.length; i++) { var lv = sanitize(L[i]), rv = sanitize(R[i]);
+      mid[i] = (lv + rv) / 2; midE += mid[i] * mid[i];
+      var sd0 = (lv - rv) / 2; sideE += sd0 * sd0;
+      dot += lv * rv; sl += lv * lv; sr2 += rv * rv; pm += mid[i] * mid[i];
+      peak = Math.max(peak, Math.abs(lv), Math.abs(rv)); ss += lv * lv + rv * rv;
+      if ((i & 131071) === 131071 && !(await tick(0.1 * i / Math.max(1, L.length)))) return null; }
+    var pink = await pinkComplianceAsync(mid, sr, sub(0.1, 0.4)); if (!pink) return null;
+    var bc = await bandCorrelationAsync(L, R, sr, sub(0.4, 0.7)); if (!bc) return null;
+    var env = envelopeFollower(mid, sr, 1, 50), trans = 0;
+    for (i = 1; i < env.length; i++) { if (env[i] > env[i - 1] * 1.5 && env[i] > 0.01) trans++;
+      if ((i & 131071) === 131071 && !(await tick(0.7))) return null; }
+    var bp = await bandPowersDbAsync(mid, sr, sub(0.7, 0.85)); if (!bp) return null;
+    var sibE = 0, totE = 0;
+    bp.forEach(function (b) { var e = Math.pow(10, b.db / 10); totE += e; if (b.fc >= 4000) sibE += e; });
+    var lufs = await lufsIntegratedAsync(L, R, sr, sub(0.85, 1));
+    if (opts.isCancelled && opts.isCancelled()) return null; // cancel != silence
+    var spDb = lin2db(peak);
+    var ref2 = (sl + sr2) / 2;
+    return {
+      lufs: lufs, truePeakDb: spDb <= -200 ? null : spDb, tpEstimated: true,
+      correlation: (sl <= 1e-20 || sr2 <= 1e-20) ? null : clamp(dot / Math.sqrt(sl * sr2), -1, 1),
+      monoLossDb: ref2 <= 1e-20 ? null : Math.max(-120, 10 * Math.log10(Math.max(pm, 1e-20) / ref2)),
+      sideMidRatio: midE > 1e-20 ? Math.sqrt(sideE / midE) : null,
+      crestDb: (peak === 0 || ss === 0) ? null : lin2db(peak) - 10 * Math.log10(ss / (2 * L.length)),
+      pinkScore: pink.score, pinkSlope: pink.slopeDbOct,
+      tiltDbPerOct: pink.slopeDbOct,
+      bands: pink.bands && pink.bands.length ? pink.bands : [], bandCorrelation: bc,
+      subCorrelation: bc && bc[0] ? bc[0].corr : null,
+      transientDensity: trans / Math.max(L.length / sr, 1e-9),
+      sibilanceRatio: totE > 1e-18 ? clamp(sibE / totE, 0, 1) : 0,
+      stateWeights: (function () {
         if (midE / Math.max(L.length, 1) < 1e-12)
           return { tonal: null, noisy: null, transient: null };
         var flat = bp.length ? Math.exp(bp.reduce(function (a, b) { return a + b.db; }, 0) / bp.length / 10 * Math.LN10) /
@@ -2385,7 +2545,10 @@
     var st = bands.map(function (b) {
       if (!isFinite(b.freq) || !(b.ratio == null || b.ratio >= 1)) throw new RangeError("dynamicEq: invalid band");
       var relMs = b.releaseDivision ? divisionSamplesWeb(b.bpm || 128, b.releaseDivision, sr) / sr * 1000 : (b.releaseMs || 120);
-      return { b: b, relMs: relMs, envDb: (b.thresholdDb == null ? -18 : b.thresholdDb) - 30,
+      return { b: b, relMs: relMs,
+        atkC: 1 - Math.exp(-1 / (((b.attackMs || 5) / 1000) * sr)),
+        relC: 1 - Math.exp(-1 / ((relMs / 1000) * sr)),
+        envDb: (b.thresholdDb == null ? -18 : b.thresholdDb) - 30,
         gainDb: b.gainDb || 0, coeffGain: null, c: null, dc: rbjWeb("bandpass", b.freq, b.Q || 1, 0, sr),
         x1: [0, 0], x2: [0, 0], y1: [0, 0], y2: [0, 0], dx1: 0, dx2: 0, dy1: 0, dy2: 0,
         peakGrDb: 0, fallback: false };
@@ -2407,9 +2570,7 @@
               s.dx2 = s.dx1; s.dx1 = m; s.dy2 = s.dy1; s.dy1 = dy; det = Math.abs(dy) * 2; }
           }
           var lvlDb = 20 * Math.log10(Math.max(det, 1e-9));
-          var atk = 1 - Math.exp(-1 / (((b.attackMs || 5) / 1000) * sr));
-          var rel = 1 - Math.exp(-1 / ((s.relMs / 1000) * sr));
-          s.envDb += (lvlDb > s.envDb ? atk : rel) * (lvlDb - s.envDb);
+          s.envDb += (lvlDb > s.envDb ? s.atkC : s.relC) * (lvlDb - s.envDb);
           var knee = b.kneeDb || 0, over = s.envDb - thr, eff = 0;
           if (knee > 0 && over > -knee / 2 && over < knee / 2) eff = (over + knee / 2) * (over + knee / 2) / (2 * knee);
           else if (over >= knee / 2) eff = over;
@@ -2421,13 +2582,14 @@
           if (s.coeffGain === null || Math.abs(s.gainDb - s.coeffGain) > 1e-4) {
             s.c = rbjWeb(b.type || "bell", b.freq, b.Q || 1, s.gainDb, sr); s.coeffGain = s.gainDb;
           }
-          var c = s.c, inp = [wetL, wetR], out = [0, 0];
-          for (var ch = 0; ch < 2; ch++) {
-            var y = c[0] * inp[ch] + c[1] * s.x1[ch] + c[2] * s.x2[ch] - c[3] * s.y1[ch] - c[4] * s.y2[ch];
-            if (Math.abs(y) < 1e-30) y = 0;
-            s.x2[ch] = s.x1[ch]; s.x1[ch] = inp[ch]; s.y2[ch] = s.y1[ch]; s.y1[ch] = y; out[ch] = y;
-          }
-          wetL = out[0]; wetR = out[1];
+          var c = s.c;
+          var yL = c[0] * wetL + c[1] * s.x1[0] + c[2] * s.x2[0] - c[3] * s.y1[0] - c[4] * s.y2[0];
+          if (Math.abs(yL) < 1e-30) yL = 0;
+          s.x2[0] = s.x1[0]; s.x1[0] = wetL; s.y2[0] = s.y1[0]; s.y1[0] = yL;
+          var yR = c[0] * wetR + c[1] * s.x1[1] + c[2] * s.x2[1] - c[3] * s.y1[1] - c[4] * s.y2[1];
+          if (Math.abs(yR) < 1e-30) yR = 0;
+          s.x2[1] = s.x1[1]; s.x1[1] = wetR; s.y2[1] = s.y1[1]; s.y1[1] = yR;
+          wetL = yL; wetR = yR;
         }
         oL[i] = mix === 0 ? dryL : (1 - mix) * dryL + mix * wetL;
         oR[i] = mix === 0 ? dryR : (1 - mix) * dryR + mix * wetR;
@@ -2444,6 +2606,20 @@
       var r = core.processBlock(L.subarray(s, e), R.subarray(s, e),
         scL ? scL.subarray(s, e) : null, scR ? scR.subarray(s, e) : null);
       oL.set(r[0], s); oR.set(r[1], s);
+    }
+    return [oL, oR];
+  }
+  /* Chunked twin of runBlocks: identical block order/math, yields to the
+     event loop per budget slice so the page never freezes. */
+  async function runBlocksAsync(core, L, R, scL, scR, opts) {
+    var oL = new Float64Array(L.length), oR = new Float64Array(R.length), B = 2048;
+    var tick = makeYielder(opts);
+    for (var s = 0; s < L.length; s += B) {
+      var e = Math.min(L.length, s + B);
+      var r = core.processBlock(L.subarray(s, e), R.subarray(s, e),
+        scL ? scL.subarray(s, e) : null, scR ? scR.subarray(s, e) : null);
+      oL.set(r[0], s); oR.set(r[1], s);
+      if (!(await tick(e / Math.max(1, L.length)))) return null;
     }
     return [oL, oR];
   }
@@ -2571,13 +2747,19 @@
     });
     var pre = delayLine(Math.round((opts.predelayMs || 12) / 1000 * sr));
     var phase = 0;
+    // Hadamard signs precomputed (was toString/split per tap per sample —
+    // the 18 s freeze). Same signs, same summation order, bit-exact.
+    var HSIGN = [];
+    for (var hk = 0; hk < 8; hk++) { var row = new Float64Array(8);
+      for (var hj = 0; hj < 8; hj++) row[hj] = (((hk & hj).toString(2).split("1").length - 1) % 2 ? -1 : 1);
+      HSIGN.push(row); }
+    var reads = new Float64Array(8), SQ8 = Math.sqrt(8);
     return { latencySamples: 0,
       processBlock: function (L, R) {
         var n = L.length, oL = new Float64Array(n), oR = new Float64Array(n);
         for (var i = 0; i < n; i++) {
           var inp = pre.push((sanitize(L[i]) + sanitize(R[i])) / 2);
           phase += 2 * Math.PI * 0.7 / sr;
-          var reads = new Float64Array(8);
           for (var k = 0; k < 8; k++) {
             var ln = lines[k], mod = Math.round(12 * Math.sin(phase + k * 1.7));
             var ri = ((ln.idx - ln.len + mod) % ln.buf.length + ln.buf.length) % ln.buf.length;
@@ -2586,10 +2768,10 @@
           }
           // Hadamard mix (unitary /sqrt(8)) then feedback write
           for (k = 0; k < 8; k++) {
-            var s2 = 0;
-            for (var j = 0; j < 8; j++) s2 += (((k & j).toString(2).split("1").length - 1) % 2 ? -1 : 1) * reads[j];
+            var s2 = 0, sgn = HSIGN[k];
+            for (var j = 0; j < 8; j++) s2 += sgn[j] * reads[j];
             var ln2 = lines[k];
-            ln2.buf[ln2.idx] = inp * 0.35 + (s2 / Math.sqrt(8)) * ln2.g;
+            ln2.buf[ln2.idx] = inp * 0.35 + (s2 / SQ8) * ln2.g;
             ln2.idx = (ln2.idx + 1) % ln2.buf.length;
           }
           var wetL = (reads[0] + reads[1] + reads[2] + reads[3]) / 4;
@@ -2608,6 +2790,92 @@
     if (opts.bypass || opts.wet === 0) return { L: Float64Array.from(L), R: Float64Array.from(R), latencySamples: 0, evidence: { rt60Sec: opts.rt60Sec || 1.8, wet: 0 } };
     var core = createFdnWeb(sr, opts), r = runBlocks(core, L, R);
     return { L: r[0], R: r[1], latencySamples: 0, evidence: core.evidence() };
+  }
+  async function dynamicEqProcessAsync(L, R, sr, opts) {
+    opts = opts || {};
+    if (opts.bypass) return { L: Float64Array.from(L), R: Float64Array.from(R), latencySamples: 0, evidence: [] };
+    var core = createDynamicEqWeb(sr, opts.bands || [], opts);
+    var r = await runBlocksAsync(core, L, R, opts.sidechainL, opts.sidechainR, opts);
+    if (!r) return null;
+    return { L: r[0], R: r[1], latencySamples: core.latencySamples, evidence: core.evidence() };
+  }
+  async function masterCompProcessAsync(L, R, sr, opts) {
+    opts = opts || {};
+    if (opts.bypass) return { L: Float64Array.from(L), R: Float64Array.from(R), latencySamples: 0, evidence: { maxGrDb: 0, meanGrDb: 0 } };
+    var core = createMasterCompWeb(sr, opts);
+    var r = await runBlocksAsync(core, L, R, null, null, opts);
+    if (!r) return null;
+    return { L: r[0], R: r[1], latencySamples: core.latencySamples, evidence: core.evidence() };
+  }
+  async function fdnReverbProcessAsync(L, R, sr, opts) {
+    opts = opts || {};
+    if (opts.bypass || opts.wet === 0) return { L: Float64Array.from(L), R: Float64Array.from(R), latencySamples: 0, evidence: { rt60Sec: opts.rt60Sec || 1.8, wet: 0 } };
+    var core = createFdnWeb(sr, opts);
+    var r = await runBlocksAsync(core, L, R, null, null, opts);
+    if (!r) return null;
+    return { L: r[0], R: r[1], latencySamples: 0, evidence: core.evidence() };
+  }
+  /* Chunked twin of sidechainDuckProcess: identical math/order, yields
+     per budget slice. Oracle-checked bit-identical vs sync twin. */
+  async function sidechainDuckProcessAsync(L, R, sr, opts) {
+    opts = opts || {};
+    var depth = opts.depthDb == null ? 6 : Math.abs(opts.depthDb);
+    var look = Math.max(0, Math.floor(opts.lookaheadSamples == null ? 256 : opts.lookaheadSamples));
+    if (opts.bypass || depth === 0) return { L: Float64Array.from(L), R: Float64Array.from(R), latencySamples: 0, evidence: { onsets: [], bpm: opts.bpm || null, maxDuckDb: 0 } };
+    var tick = makeYielder(opts);
+    var n = L.length, det = new Float64Array(n), aLP = 1 - Math.exp(-2 * Math.PI * 150 / sr), lp = 0, i;
+    for (i = 0; i < n; i++) {
+      var src = opts.kickL ? sanitize(opts.kickL[i]) : (sanitize(L[i]) + sanitize(R[i])) / 2;
+      lp += aLP * (src - lp); det[i] = opts.kickL ? Math.abs(src) : Math.abs(lp);
+      if ((i & 131071) === 131071 && !(await tick(0.25 * i / Math.max(1, n)))) return null;
+    }
+    var onsets = [], last = -sr, peak = 0;
+    for (i = 0; i < n; i++) if (det[i] > peak) peak = det[i];
+    var thr = Math.max(peak * 0.35, 1e-4);
+    if (n && det[0] > thr) { onsets.push(0); last = 0; }
+    for (i = 1; i < n; i++) {
+      if (det[i] > thr && det[i - 1] <= thr && i - last > sr * 0.12) { onsets.push(i); last = i; }
+    }
+    var bpm = opts.bpm || null;
+    if (!bpm && onsets.length > 2) {
+      var iv = []; for (i = 1; i < onsets.length; i++) iv.push(onsets[i] - onsets[i - 1]);
+      iv.sort(function (x, y) { return x - y; });
+      bpm = 60 * sr / iv[Math.floor(iv.length / 2)];
+      while (bpm < 90) bpm *= 2; while (bpm > 180) bpm /= 2;
+    }
+    var relSamp = bpm ? divisionSamplesWeb(bpm, opts.division || "1/8", sr) : Math.round(0.18 * sr);
+    var gain = new Float64Array(n).fill(1), maxDuck = 0, hits = [];
+    var subA = 1 - Math.exp(-2 * Math.PI * 120 / sr), subL = 0, subR = 0, subEnv = 0;
+    var subAt = new Float64Array(n);
+    for (i = 0; i < n; i++) { var m2 = (sanitize(L[i]) + sanitize(R[i])) / 2;
+      subEnv += (Math.abs(m2) > subEnv ? 0.01 : 0.0005) * (Math.abs(m2) - subEnv); subAt[i] = subEnv;
+      if ((i & 131071) === 131071 && !(await tick(0.25 + 0.25 * i / Math.max(1, n)))) return null; }
+    for (var oi = 0; oi < onsets.length; oi++) {
+      var o = onsets[oi], snapped = o;
+      if (bpm) { var grid = divisionSamplesWeb(bpm, "1/16", sr);
+        var cand = Math.round(o / grid) * grid;
+        if (Math.abs(cand - o) <= 512) snapped = cand; }
+      if (subAt[Math.min(n - 1, o)] < 0.005 && !opts.kickL) { hits.push({ onset: o, snapped: snapped, duckDb: 0, collision: false }); continue; }
+      hits.push({ onset: o, snapped: snapped, duckDb: -depth, collision: true });
+      var start = Math.max(0, snapped - look), atkLen = Math.max(1, snapped - start);
+      for (var j = start; j < Math.min(n, snapped + relSamp); j++) {
+        var gDb;
+        if (j < snapped) gDb = -depth * (j - start + 1) / atkLen;
+        else { var t = (j - snapped) / relSamp; gDb = -depth * (1 - t) * (1 - t); }
+        var g = db2lin(gDb); if (g < gain[j]) gain[j] = g;
+        if (-gDb > maxDuck) maxDuck = -gDb;
+      }
+      if ((oi & 63) === 63 && !(await tick(0.5 + 0.25 * oi / Math.max(1, onsets.length)))) return null;
+    }
+    var oL = new Float64Array(n), oR = new Float64Array(n);
+    for (i = 0; i < n; i++) {
+      subL += subA * (sanitize(L[i]) - subL); subR += subA * (sanitize(R[i]) - subR);
+      oL[i] = sanitize(L[i]) - subL * (1 - gain[i]);
+      oR[i] = sanitize(R[i]) - subR * (1 - gain[i]);
+      if ((i & 131071) === 131071 && !(await tick(0.75 + 0.25 * i / Math.max(1, n)))) return null;
+    }
+    return { L: oL, R: oR, latencySamples: 0,
+      evidence: { onsets: hits, lookaheadSamples: look, bpm: bpm, releaseSamples: relSamp, maxDuckDb: -maxDuck } };
   }
   /* Assistant proposals: measured feature -> bounded move + evidence.
      Silence/no-source => empty chain, nothing invented. */
@@ -2651,13 +2919,18 @@
     var strength = clamp(isFinite(opts.strength) ? opts.strength : 1, 0, 1);
     var macros = opts.macros || {};
     var moves = [], latency = 0;
-    function tick(p) {
-      if (opts.onProgress) opts.onProgress(p);
-      if (opts.isCancelled && opts.isCancelled()) return false;
-      return new Promise(function (res) { setTimeout(function () { res(true); }, 0); });
+    // Chunked stages (hang fix 2026-12-16): every stage is the async
+    // twin slicing work per budgetMs; progress is granular per stage.
+    var tick = makeYielder(opts);
+    function stage(f0, f1, extra) {
+      var o = { budgetMs: opts.budgetMs, isCancelled: opts.isCancelled,
+        onProgress: function (f) { tick(f0 + (f1 - f0) * Math.min(1, f)); } };
+      if (extra) for (var k in extra) o[k] = extra[k];
+      return o;
     }
     if (strength === 0) return { L: Float64Array.from(L), R: Float64Array.from(R), moves: [{ move: "strength 0: bit-identical bypass" }], latencySamples: 0, bypass: true };
-    var an = autoAnalyse(L, R, sr, true);
+    var an = await autoAnalyseAsync(L, R, sr, stage(0, 0.15));
+    if (!an) return null;
     if (an.lufs == null) { var sL = new Float64Array(L.length), sR = new Float64Array(R.length);
       for (var si = 0; si < L.length; si++) { sL[si] = sanitize(L[si]); sR[si] = sanitize(R[si]); }
       return { L: sL, R: sR, moves: [{ move: "no-source (silence/non-finite): empty chain, nothing invented, non-finite sanitised to 0" }], latencySamples: 0, noSource: true }; }
@@ -2667,37 +2940,47 @@
     var punch = macros.punch == null ? 0.3 : macros.punch;
     var arb = arbitrateDuckWeb(9, (3 + 6 * punch) * strength, 6 * strength);
     moves.push({ move: "duck arbitration: sidechain " + arb.sidechainDepthDb.toFixed(2) + " dB + dynamic-EQ sub " + arb.dynEqRangeDb.toFixed(2) + " dB within 9 dB budget" + (arb.scaled ? " (scaled, no double-duck)" : "") });
-    var sc = sidechainDuckProcess(L, R, sr, { bpm: opts.bpm, depthDb: arb.sidechainDepthDb, division: "1/8" });
+    var sc = await sidechainDuckProcessAsync(L, R, sr, stage(0.15, 0.3, { bpm: opts.bpm, depthDb: arb.sidechainDepthDb, division: "1/8" }));
+    if (!sc) return null;
     latency += sc.latencySamples;
     moves.push({ move: "10-step BPM sidechain: bpm " + (sc.evidence.bpm ? sc.evidence.bpm.toFixed(1) : "unmeasured") + ", hits " + sc.evidence.onsets.length + ", max duck " + sc.evidence.maxDuckDb.toFixed(2) + " dB, release " + sc.evidence.releaseSamples + " samples" });
     if (!(await tick(0.35))) return null;
-    var deq = dynamicEqProcess(sc.L, sc.R, sr, { lookaheadSamples: 240, bands: [
+    var deq = await dynamicEqProcessAsync(sc.L, sc.R, sr, stage(0.35, 0.55, { lookaheadSamples: 240, bands: [
       { type: "bell", freq: 60, Q: 0.9, thresholdDb: -24, ratio: 4, attackMs: 2, releaseDivision: "1/8", bpm: sc.evidence.bpm || 128, rangeDb: -arb.dynEqRangeDb, detect: "external" },
       { type: "bell", freq: 3200, Q: 1.2, thresholdDb: -20, ratio: 3, attackMs: 3, releaseMs: 90, rangeDb: -6 * strength, detect: "band" },
       { type: "bell", freq: 6500, Q: 1.4, thresholdDb: -22, ratio: 4, attackMs: 2, releaseMs: 70, rangeDb: -8 * strength, detect: "band" },
       { type: "highshelf", freq: 9000, Q: 0.7, gainDb: 2 * ((macros.air == null ? 0.3 : macros.air) - 0.3), thresholdDb: -18, ratio: 2, attackMs: 10, releaseMs: 150, rangeDb: -3 * strength, detect: "wide" }
-    ], sidechainL: L, sidechainR: R });
+    ], sidechainL: L, sidechainR: R }));
+    if (!deq) return null;
     latency += deq.latencySamples;
     moves.push({ move: "dynamic EQ + dynamic sidechain EQ: peak GR " + deq.evidence.map(function (e) { return e.freq + "Hz " + e.peakGrDb.toFixed(2) + "dB"; }).join(", ") });
     if (!(await tick(0.55))) return null;
-    var comp = masterCompProcess(deq.L, deq.R, sr, { thresholdDb: -16, ratio: 2 + 2 * (macros.warmth == null ? 0.4 : macros.warmth), lookaheadSamples: 128, crestBlend: 0.5 });
+    var comp = await masterCompProcessAsync(deq.L, deq.R, sr, stage(0.55, 0.65, { thresholdDb: -16, ratio: 2 + 2 * (macros.warmth == null ? 0.4 : macros.warmth), lookaheadSamples: 128, crestBlend: 0.5 }));
+    if (!comp) return null;
     latency += comp.latencySamples;
     moves.push({ move: "dual-release mastering compressor: max GR " + comp.evidence.maxGrDb.toFixed(2) + " dB, mean " + comp.evidence.meanGrDb.toFixed(2) + " dB (" + comp.evidence.guard + ")" });
     if (!(await tick(0.7))) return null;
     var spaceWet = 0.35 * (macros.space == null ? 0.2 : macros.space) * strength;
-    var sp = fdnReverbProcess(comp.L, comp.R, sr, { wet: spaceWet, rt60Sec: 1.8, width: 0.7 });
+    var sp = await fdnReverbProcessAsync(comp.L, comp.R, sr, stage(0.7, 0.82, { wet: spaceWet, rt60Sec: 1.8, width: 0.7 }));
+    if (!sp) return null;
     moves.push({ move: "modulated FDN space: wet " + spaceWet.toFixed(3) + ", RT60 target 1.8 s, mono-safe width" });
     if (!(await tick(0.85))) return null;
     var outL = sp.L, outR = sp.R;
-    var curLufs = lufsIntegrated(outL, outR, sr);
+    var curLufs = await lufsIntegratedAsync(outL, outR, sr, stage(0.85, 0.9));
     if (curLufs != null) {
       var gDb = clamp(preset.lufs - curLufs, -12, 12) * strength, g = db2lin(gDb);
-      for (var i = 0; i < outL.length; i++) { outL[i] *= g; outR[i] *= g; }
+      for (var i = 0; i < outL.length; i++) { outL[i] *= g; outR[i] *= g;
+        if ((i & 262143) === 262143 && !(await tick(0.9))) return null; }
       moves.push({ move: "loudness gain " + gDb.toFixed(2) + " dB toward " + preset.lufs + " LUFS (measured " + curLufs.toFixed(2) + ")" });
     }
-    var ceil = enforceCeiling(outL, outR, preset.ceilingDb); // mutates in place
-    moves.push({ move: "ceiling enforcement last (sole owner) at " + preset.ceilingDb + " dBTP target, measured TP " + ceil.tpDb.toFixed(2) + " dB" });
-    var after = autoAnalyse(outL, outR, sr, true);
+    // Preview ceiling: fast 4x estimator + 1.0 dB margin, chunked. The
+    // exact radius-192 scan measured ~20 s on a 30 s excerpt and stays
+    // the export path; this stage is labelled fast in the move log.
+    var ceil = await enforceCeilingAsync(outL, outR, preset.ceilingDb, stage(0.9, 0.96, { fast: true }));
+    if (!ceil) return null;
+    moves.push({ move: "ceiling enforcement last (sole owner) at " + preset.ceilingDb + " dBTP target, fast-estimator TP " + ceil.tpDb.toFixed(2) + " dB (1.0 dB margin; exact scan at export)" });
+    var after = await autoAnalyseAsync(outL, outR, sr, stage(0.96, 1));
+    if (!after) return null;
     var dcMean = 0; for (i = 0; i < outL.length; i++) dcMean += (outL[i] + outR[i]) / 2;
     dcMean = outL.length ? Math.abs(dcMean / outL.length) : 0;
     var pinkRms = null;
@@ -2748,6 +3031,10 @@
     analyzeAsync: analyzeAsync, truePeakFastLin: truePeakFastLin, truePeakFastLinAsync: truePeakFastLinAsync, FAST_TP_MARGIN_DB: FAST_TP_MARGIN_DB, createErrorLog: createErrorLog, dynamicEqProcess: dynamicEqProcess, sidechainDuckProcess: sidechainDuckProcess,
     masterCompProcess: masterCompProcess, fdnReverbProcess: fdnReverbProcess, assistantProposals: assistantProposals,
     arbitrateDuckWeb: arbitrateDuckWeb, autoOrchestrateAsync: autoOrchestrateAsync, divisionSamplesWeb: divisionSamplesWeb,
+    autoAnalyseAsync: autoAnalyseAsync, lufsIntegratedAsync: lufsIntegratedAsync,
+    sidechainDuckProcessAsync: sidechainDuckProcessAsync, dynamicEqProcessAsync: dynamicEqProcessAsync,
+    masterCompProcessAsync: masterCompProcessAsync, fdnReverbProcessAsync: fdnReverbProcessAsync,
+    bandCorrelationAsync: bandCorrelationAsync, pinkComplianceAsync: pinkComplianceAsync,
     CPU_SHED_ORDER: CPU_SHED_ORDER, CPU_NEVER_SHED: CPU_NEVER_SHED
   };
 });

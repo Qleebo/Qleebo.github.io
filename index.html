@@ -619,7 +619,7 @@ a{color:var(--cyan)}
         <p id="autoRead" style="font-variant-numeric:tabular-nums">not run yet — no AUTO output to audition or export</p>
         <div id="autoMoves" style="font-size:12px;white-space:pre-wrap"></div>
         <hr>
-        <p class="note"><b>NEW unified AUTO orchestration</b> (clean-room, generic names): assistant proposals from measured analysis → arbitrated 10-step BPM sidechain + dynamic EQ / dynamic sidechain EQ (shared 9 dB duck budget, no double-duck) → dual-release mastering compressor → modulated FDN space → loudness → ceiling last. Stage-wise async with progress + cancel (yields between stages), every decision in the move log, errors to Error Log. Runs on your uploaded track (loudest 30 s excerpt) or the synthetic demo until you upload; same audition/export as above. Approximations labelled in move log (one-pole sub split; compressor has no internal ceiling, ceiling stage owns limiting).</p>
+        <p class="note"><b>NEW unified AUTO orchestration</b> (clean-room, generic names): assistant proposals from measured analysis → arbitrated 10-step BPM sidechain + dynamic EQ / dynamic sidechain EQ (shared 9 dB duck budget, no double-duck) → dual-release mastering compressor → modulated FDN space → loudness → ceiling last. Chunked async with progress + cancel (every stage sliced, page never freezes), every decision in the move log, errors to Error Log. Runs on your uploaded track (loudest 30 s excerpt) or the synthetic demo until you upload; same audition/export as above. Approximations labelled in move log (one-pole sub split; compressor has no internal ceiling, ceiling stage owns limiting).</p>
         <button id="autoOrchBtn" class="primary" style="width:100%">▶ AUTO ORCHESTRATE — dynamic EQ + sidechain + comp + space</button>
         <button id="autoOrchCancel" class="small" disabled>Cancel orchestration</button>
         <p id="autoOrchStatus" class="note">Orchestration not run yet.</p>
@@ -3808,7 +3808,8 @@ logEvent("page", "QLEEBO unified workstation loaded");
         macros:{warmth:document.getElementById('mWarmth').value/100,air:document.getElementById('mAir').value/100,
                 punch:document.getElementById('mPunch').value/100,space:document.getElementById('mSpace').value/100},
         isCancelled:function(){return orchCancelled;},
-        onProgress:function(p){ orchStatus.textContent='Orchestrating… '+Math.round(p*100)+'% (stage-wise async)'; }});
+        onProgress:(function(){var lastPct=-1;return function(p){var pct=Math.round(p*100);
+          if(pct!==lastPct){lastPct=pct;orchStatus.textContent='Orchestrating… '+pct+'% (chunked async — page stays responsive, Cancel works)';}};})()});
       if(!r){ orchStatus.textContent='Orchestration cancelled — no output kept.'; setAutoResult(null,0,null); return; }
       setAutoResult(r,sr,preset);
       orchMoves.textContent=r.moves.map(function(m){return '['+hierarchyStage(m)+'] '+m.move;}).join('\n');
