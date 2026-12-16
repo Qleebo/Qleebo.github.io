@@ -107,6 +107,122 @@
     for (var i = 0; i < n; i++) curve[i] = ceilingClip((i / (n - 1) * 2 - 1) / preScale, ceilingDb, enabled);
     return curve;
   }
+  /* ---------- ADAA1 antialiased saturation / ceiling (Contract 3.12) ----------
+     Parker, Zavalishin & Le Bivic, "Reducing the Aliasing of Nonlinear
+     Waveshaping Using Continuous-Time Convolution" (DAFx-16): first-order
+     antiderivative antialiasing. For memoryless f with antiderivative F,
+       y[n] = (F(x[n]) - F(x[n-1])) / (x[n] - x[n-1]),
+     the exact average of f over the linear-interpolated input interval.
+     |dx| < 1e-4 uses the midpoint f((x[n]+x[n-1])/2) (Parker's fallback;
+     error O(dx^2), avoids cancellation). Effective delay is HALF A SAMPLE
+     (interval centre), declared as latencySamples = 0.5 wherever active;
+     identity/bypass paths declare 0 and are bit-identical. Interval
+     averaging also droops HF magnitude (sinc-like) — inherent to ADAA1,
+     measured in tests/adaa-unified-proof.test.mjs, not compensated.
+     tanhSat f(x)=tanh(kx)/tanh(k) is odd, so F is EVEN:
+       F(x) = ln cosh(kx) / (k tanh k),  F(0)=0.
+     ln cosh computed stably: |z| - ln2 + log1p(exp(-2|z|)).
+     ceilingClip is odd, F even piecewise (knee=0.8c):
+       |x|<=knee: x^2/2
+       else: knee^2/2 + knee(|x|-knee) + (c-knee)^2 ln cosh((|x|-knee)/(c-knee))
+     step()/processInto() are allocation-free (RT-safe); process() is a
+     labelled non-RT convenience that allocates its output. In-place
+     processInto(x,x) is safe (sequential read-then-write, state separate).
+     Initial state x[-1]=0: first output averages f over [0,x[0]].
+     tanhSat/ceilingClip above remain the stateless reference maths (curve
+     tables for the live 4x WaveShaper, oracle comparisons); every JS
+     sample-by-sample render path uses ADAA below, never 1x tanh. */
+  function lnCosh(z) {
+    var a = Math.abs(z);
+    return a - Math.LN2 + Math.log1p(Math.exp(-2 * a));
+  }
+  function tanhAntiderivative(x, k) {
+    x = sanitize(x); k = sanitize(k);
+    if (k <= 1e-12) return x * x / 2; // f(x)=x
+    return lnCosh(k * x) / (k * Math.tanh(k));
+  }
+  function ceilingAntiderivative(x, ceilingDb, enabled) {
+    x = sanitize(x);
+    if (enabled === false) return x * x / 2; // f(x)=x
+    var c = db2lin(ceilingDb), knee = 0.8 * c, a = Math.abs(x);
+    if (a <= knee) return x * x / 2;
+    var d = c - knee;
+    return knee * knee / 2 + knee * (a - knee) + d * d * lnCosh((a - knee) / d);
+  }
+  function createAdaaTanh(opts) {
+    opts = (typeof opts === "number") ? { k: opts } : (opts || {});
+    var k = sanitize(opts.k == null ? 1 : opts.k);
+    var prev = 0, prevF = 0; // F(0)=0 for every k
+    function step(x) {
+      x = sanitize(x);
+      if (Math.abs(x) < 1e-30) x = 0; // FTZ state
+      if (k <= 1e-12) { prev = x; prevF = x * x / 2; return x; }
+      var dx = x - prev, y;
+      if (Math.abs(dx) < 1e-4) {
+        y = Math.tanh(k * (x + prev) / 2) / Math.tanh(k);
+        prevF = lnCosh(k * x) / (k * Math.tanh(k));
+      } else {
+        var F = lnCosh(k * x) / (k * Math.tanh(k));
+        y = (F - prevF) / dx;
+        prevF = F;
+      }
+      prev = x;
+      return Math.abs(y) < 1e-30 ? 0 : y;
+    }
+    return {
+      step: step,
+      processInto: function (input, out) {
+        var n = Math.min(input.length, out.length);
+        for (var i = 0; i < n; i++) out[i] = step(input[i]);
+        return out;
+      },
+      process: function (input) { // non-RT convenience (allocates)
+        var out = new Float64Array(input.length);
+        for (var i = 0; i < input.length; i++) out[i] = step(input[i]);
+        return out;
+      },
+      setK: function (newK) { // control-rate; F(prev) recomputed for new k
+        k = sanitize(newK);
+        prevF = tanhAntiderivative(prev, k);
+      },
+      getK: function () { return k; },
+      reset: function () { prev = 0; prevF = 0; },
+      get latencySamples() { return k <= 1e-12 ? 0 : 0.5; }
+    };
+  }
+  function createAdaaCeiling(opts) {
+    opts = opts || {};
+    var ceilingDb = isFinite(opts.ceilingDb) ? opts.ceilingDb : -1;
+    var enabled = opts.enabled !== false;
+    var drive = db2lin(isFinite(opts.driveDb) ? opts.driveDb : 0); // f(x)=ceilingClip(drive*x)
+    var prev = 0, prevF = 0; // F(0)=0; F(x)=ceilingAntiderivative(drive*x)/drive
+    function anti(x) { return ceilingAntiderivative(drive * x, ceilingDb, enabled) / drive; }
+    function step(x) {
+      x = sanitize(x);
+      if (Math.abs(x) < 1e-30) x = 0;
+      if (!enabled) { prev = x; prevF = x * x / 2; return x; }
+      var dx = x - prev, y, F = anti(x);
+      if (Math.abs(dx) < 1e-4) y = ceilingClip(drive * (x + prev) / 2, ceilingDb, true);
+      else y = (F - prevF) / dx;
+      prev = x; prevF = F;
+      return Math.abs(y) < 1e-30 ? 0 : y;
+    }
+    return {
+      step: step,
+      processInto: function (input, out) {
+        var n = Math.min(input.length, out.length);
+        for (var i = 0; i < n; i++) out[i] = step(input[i]);
+        return out;
+      },
+      process: function (input) { // non-RT convenience (allocates)
+        var out = new Float64Array(input.length);
+        for (var i = 0; i < input.length; i++) out[i] = step(input[i]);
+        return out;
+      },
+      reset: function () { prev = 0; prevF = 0; },
+      get latencySamples() { return enabled ? 0.5 : 0; }
+    };
+  }
 
   /* ---------- true peak: windowed-sinc interpolation, 8 phases ---------- */
   /* Named estimator (the scope of every TP claim in UI/knowledge):
@@ -623,8 +739,9 @@
     return bank.processWet(pink);
   }
 
-  /* ---------- Bark masking (approximation, labelled) ---------- */
-  function bark(f) { return 13 * Math.atan(0.00076 * f) + 3.5 * Math.atan(Math.pow(f / 7500, 2)); }
+  /* ---------- Bark masking: Traunmueller z=26.81f/(1960+f)-0.53
+     (Contract v1 3.17; spreading Schroeder, labelled approximation) --- */
+  function bark(f) { return f > 0 && isFinite(f) ? 26.81 * f / (1960 + f) - 0.53 : (f === Infinity ? 26.28 : -0.53); }
   function spreadingDb(dz) { // Schroeder/Zwicker spreading function
     var u = dz + 0.474;
     return 15.81 + 7.5 * u - 17.5 * Math.sqrt(1 + u * u);
@@ -1056,9 +1173,27 @@
       x2 = x1; x1 = v; y2 = y1; y1 = o; y[i] = o; }
     return y;
   }
-  function kWeighted(x, sr) { // BS.1770 K: shelf +4dB@1682Hz, HP 38Hz (RBJ forms)
-    return biquadRun(biquadRun(x, biquadCoeffs("shelf", sr, 1681.97, 0.7072, 3.9998)),
-                     biquadCoeffs("hp", sr, 38.135, 0.5003, 0));
+  /* BS.1770 K-weighting exact (Contract 3.13): 48 kHz coefficients
+     verbatim; other rates derived via analog prototype recovered by
+     inverse bilinear at 48 kHz, forward bilinear at sr. Returns
+     {pre:[b0,b1,b2,a1,a2], rlb:[...]}. */
+  function bs1770Coeffs(sr) {
+    var pre48 = [1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585];
+    var rlb48 = [1, -2, 1, -1.99004745483398, 0.99007225036621];
+    if (!(sr > 0) || !isFinite(sr)) sr = 48000;
+    if (sr === 48000) return { pre: pre48, rlb: rlb48 };
+    function derive(c) {
+      var k48 = 96000, k = 2 * sr;
+      var A = (c[0] - c[1] + c[2]) / (k48 * k48), B = (2 * c[0] - 2 * c[2]) / k48, C = c[0] + c[1] + c[2];
+      var D = (1 - c[3] + c[4]) / (k48 * k48), E = (2 - 2 * c[4]) / k48, F = 1 + c[3] + c[4];
+      var b0 = A * k * k + B * k + C, b1 = -2 * A * k * k + 2 * C, b2 = A * k * k - B * k + C;
+      var a0 = D * k * k + E * k + F, a1 = -2 * D * k * k + 2 * F, a2 = D * k * k - E * k + F;
+      return [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0];
+    }
+    return { pre: derive(pre48), rlb: derive(rlb48) };
+  }
+  function kWeighted(x, sr) { var kw = bs1770Coeffs(sr);
+    return biquadRun(biquadRun(x, kw.pre), kw.rlb);
   }
   function lufsIntegrated(L, R, sr) {
     var kL = kWeighted(L, sr), kR = R ? kWeighted(R, sr) : null;
@@ -1230,8 +1365,8 @@
     }
     // tape warmth (JA hysteresis, bounded mix)
     if (p.warmth > 0.01) {
-      var jaL = createJilesAtherton({ sr: sr, drive: 0.3 + p.warmth, bias: 0.5, asymmetry: 0.2, fast: !!p.proxy });
-      var jaR = createJilesAtherton({ sr: sr, drive: 0.3 + p.warmth, bias: 0.5, asymmetry: 0.2, fast: !!p.proxy });
+      var jaL = createJilesAtherton({ sr: sr, drive: 0.3 + p.warmth, bias: 0.5, asymmetry: 0.2, fast: !!p.proxy, oversample: 4 }); // Contract 3.12: >=4x (linear-interp up + box decimate, documented in createJilesAtherton)
+      var jaR = createJilesAtherton({ sr: sr, drive: 0.3 + p.warmth, bias: 0.5, asymmetry: 0.2, fast: !!p.proxy, oversample: 4 });
       var wL = jaL.process(xL), wR = jaR.process(xR), mixAmt = p.warmth * 0.5;
       for (i = 0; i < xL.length; i++) { xL[i] += (wL[i] - xL[i]) * mixAmt; xR[i] += (wR[i] - xR[i]) * mixAmt; }
     }
@@ -1253,9 +1388,12 @@
         clamp(Math.max(p.translation * clamp((-(an.monoLossDb || 0) - 2) / 2, 0, 1),
           p.translationForce || 0), 0, 1)); // translationForce: candidate-declared full guard (loud-wide)
       xL = tg[0]; xR = tg[1]; }
-    // clipper before limiter (drive bounded)
-    if (p.driveDb > 0.01) for (i = 0; i < xL.length; i++) {
-      xL[i] = clipper(xL[i], p.driveDb, p.ceilingDb); xR[i] = clipper(xR[i], p.driveDb, p.ceilingDb);
+    // clipper before limiter (drive bounded): ADAA1 ceiling, Contract
+    // 3.12 (was 1x ceilingClip). Half-sample delay declared by caller
+    // via autoMaster latencySamples when driveDb > 0.01.
+    if (p.driveDb > 0.01) {
+      createAdaaCeiling({ ceilingDb: p.ceilingDb, driveDb: p.driveDb }).processInto(xL, xL);
+      createAdaaCeiling({ ceilingDb: p.ceilingDb, driveDb: p.driveDb }).processInto(xR, xR);
     }
     return [xL, xR];
   }
@@ -1450,9 +1588,9 @@
       { stage: "corrective-eq", delta: p.eqAmt, reason: "pink-deviation EQ capped +-4dB, amount " + p.eqAmt.toFixed(2) },
       { stage: "mono-bass-guard", delta: before.subCorrelation || 0, reason: (p.raw ? "not engaged (raw candidate won); " : "") + "sub corr " + (before.subCorrelation || 0).toFixed(3) + (before.subCorrelation < 0.3 ? " <0.3: fold sub to mono" : ": partial fold") },
       { stage: "de-ess", delta: before.sibilanceRatio, reason: before.sibilanceRatio > 0.15 ? "engaged, sibilance ratio " + before.sibilanceRatio.toFixed(3) : "not engaged, sibilance ratio " + before.sibilanceRatio.toFixed(3) },
-      { stage: "tape-warmth", delta: p.warmth, reason: "JA hysteresis mix " + (p.warmth * 0.5).toFixed(2) },
+      { stage: "tape-warmth", delta: p.warmth, reason: "JA hysteresis 4x-oversampled mix " + (p.warmth * 0.5).toFixed(2) },
       { stage: "dynamics", delta: p.comp + p.ott + p.punch, reason: "parallel comp " + p.comp.toFixed(2) + " OTT " + p.ott.toFixed(2) + " DET punch " + p.punch.toFixed(2) },
-      { stage: "clipper-limiter", delta: best.ceilGainDb, reason: "drive " + p.driveDb.toFixed(2) + "dB then ceiling " + ceilingDb + " dBTP, trim " + best.ceilGainDb.toFixed(2) + "dB" },
+      { stage: "clipper-limiter", delta: best.ceilGainDb, reason: "drive " + p.driveDb.toFixed(2) + "dB then ADAA1 ceiling (half-sample delay) " + ceilingDb + " dBTP, trim " + best.ceilGainDb.toFixed(2) + "dB" },
       { stage: "loudness-target", delta: after.lufs - before.lufs, reason: "gain " + best.gainDb.toFixed(2) + "dB toward " + targetLufs + " LUFS, reached " + after.lufs.toFixed(2) },
       { stage: "polarity-hp-air-width-space", delta: p.width, reason: "polarity flip " + (before.correlation < -0.8 ? "engaged" : "not engaged") + ", 18Hz HP, air " + p.air.toFixed(2) + ", width " + p.width.toFixed(2) + ", space " + p.space.toFixed(2) },
       { stage: "optimiser", delta: baselineObjective - best.objective, reason: "seeded search on " + (capped ? "loudest 8s excerpt (duration-capped, winner re-rendered full)" : "full signal") + " (raw+base+gentle+need-gated mono/loud/width-preserving+random) vs raw+gain+ceiling baseline, candidate " + (best.idx + 1) + "/8, objective " + best.objective.toFixed(3) + " vs baseline " + baselineObjective.toFixed(3) + ", scored vs effective target " + effTarget.toFixed(2) + " LUFS (strength " + strength + ")" + (restoreDb > 0 ? ", exact-TP loudness restoration +" + restoreDb.toFixed(2) + "dB (proxy margin recovered, ceiling-" + TP_MARGIN_DB.toFixed(2) + " exact bound held, objective is delivered signal)" : "") + ", Tier3 width side/mid " + (before.sideMidRatio == null ? "n/a" : before.sideMidRatio.toFixed(3)) + " -> " + (after.sideMidRatio == null ? "n/a" : after.sideMidRatio.toFixed(3)) }
@@ -1469,6 +1607,7 @@
         coverage: "full-signal", sensitivity: "strength", taxonomy: "translation" } });
     return { L: best.out[0], R: best.out[1], before: before, after: after, moves: moves,
       params: p, objective: best.objective, baselineObjective: baselineObjective,
+      latencySamples: p.driveDb > 0.01 ? 0.5 : 0, // ADAA1 clipper half-sample; scope declared in move log
       trimDb: before.lufs - after.lufs };
   }
   function spectralDuck(masker0, priority0, sr, depthDb) {
@@ -1705,8 +1844,11 @@
      caller-owned preallocated outputs (Float64Array for bit-identical
      bypass), reused state object (retained references mutate -- copy
      fields you keep), zero allocation, bounded loops, no locks/IO,
-     flush |x|<1e-30, exact latency 0 samples (whole-current-block
-     ceiling gain; block-quantum arrival is inherent, not added PDC).
+     flush |x|<1e-30, exact latency 0 samples, or 0.5 samples when
+     warmth > 0.01 (ADAA1 tanh interval average, Contract 3.12; dry
+     path half-sample aligned (x+prev)/2 before blending, declared in
+     state.latencySamples and api.latencySamples). Whole-current-block
+     ceiling gain; block-quantum arrival is inherent, not added PDC.
      Blocks over maxBlockSize, cross-aliased outputs, fail closed:
      frames=0, state.error set, outputs untouched. Empty block is a
      no-op preserving ceiling context. In-place L===outL/R===outR safe.
@@ -1739,6 +1881,10 @@
     }
     var mbL = createModalBank({ sr: sr, f0: 110, t60: 1.2, wet: 0, strike: 0.5 });
     var mbR = createModalBank({ sr: sr, f0: 110, t60: 1.2, wet: 0, strike: 0.5 });
+    // ADAA1 warmth saturation preconstructed (control thread); step()
+    // runs every sample so state stays warm across warmth toggles.
+    var adaaL = createAdaaTanh({ k: 1 }), adaaR = createAdaaTanh({ k: 1 });
+    var prevOl = 0, prevOrr = 0; // dry half-sample alignment history
     var spaceWet = spaceTarget();
     var pushL = new Float64Array(maxBlockSize), pushR = new Float64Array(maxBlockSize);
     var state = { gainDb: 0, fold: 0, foldState: 0, latencySamples: 0, rmsDb: -200,
@@ -1788,6 +1934,7 @@
       if (opts.bypass) {
         for (var b = 0; b < n; b++) { outL[b] = L[b]; outR[b] = R[b]; }
         state.gainDb = 0; state.fold = 0; state.foldState = 0;
+        state.latencySamples = 0;
         state.rmsDb = -200; state.subCorrelation = null;
         return state;
       }
@@ -1809,6 +1956,8 @@
       fold += (foldState - fold) * Math.min(1, 10 * n / sr);
       var g = db2lin(gainDb);
       var warmth = sanitize(macros.warmth), air = sanitize(macros.air), punch = sanitize(macros.punch);
+      adaaL.setK(1 + warmth * 2); adaaR.setK(1 + warmth * 2);
+      state.latencySamples = warmth > 0.01 ? 0.5 : 0;
       for (i = 0; i < n; i++) {
         var li = sanitize(L[i]), ri = sanitize(R[i]);
         var mid = (li + ri) / 2, side = (li - ri) / 2;
@@ -1816,8 +1965,11 @@
         if (Math.abs(lpSide) < 1e-30) lpSide = 0;
         var sd = side - lpSide * fold;
         var ol = (mid + sd) * g, orr = (mid - sd) * g;
-        if (warmth > 0.01) { ol += (tanhSat(ol, 1 + warmth * 2) - ol) * warmth * 0.3;
-                             orr += (tanhSat(orr, 1 + warmth * 2) - orr) * warmth * 0.3; }
+        var satL = adaaL.step(ol), satR = adaaR.step(orr);
+        if (warmth > 0.01) { var dryL = (ol + prevOl) / 2, dryR = (orr + prevOrr) / 2;
+          ol = dryL + (satL - dryL) * warmth * 0.3;
+          orr = dryR + (satR - dryR) * warmth * 0.3; }
+        prevOl = (mid + sd) * g; prevOrr = (mid - sd) * g;
         if (air > 0.01) { lpAirL += aAir * (ol - lpAirL); lpAirR += aAir * (orr - lpAirR);
           if (Math.abs(lpAirL) < 1e-30) lpAirL = 0;
           if (Math.abs(lpAirR) < 1e-30) lpAirR = 0;
@@ -1861,7 +2013,7 @@
       return state;
     }
     var api = {
-      latencySamples: 0,
+      get latencySamples() { return sanitize(macros.warmth) > 0.01 ? 0.5 : 0; },
       maxBlockSize: maxBlockSize,
       setMacros: function (m) { macros = m || {}; },
       prepare: function (newMax) {
@@ -1879,7 +2031,7 @@
         return { L: Float64Array.from(pushL.subarray(0, n)),
           R: Float64Array.from(pushR.subarray(0, n)),
           state: { gainDb: s.gainDb, fold: s.fold, foldState: s.foldState,
-            latencySamples: 0, rmsDb: s.rmsDb, subCorrelation: s.subCorrelation,
+            latencySamples: s.latencySamples, rmsDb: s.rmsDb, subCorrelation: s.subCorrelation,
             analysisRateHz: s.analysisRateHz, frames: n, error: s.error } };
       }
     };
@@ -1966,7 +2118,7 @@
 
   /* ---------- chunked async analysis (upload-freeze fix 2026-12-15) ----------
      Same measurements as the workstation page analyze(): stats, K-weighted
-     gated LUFS approximation, noise floor, 24-band spectral deviation.
+     gated LUFS exact BS.1770, noise floor, 24-band spectral deviation.
      Every heavy pass is sliced and yields to the event loop whenever a
      slice exceeds budgetMs (default 12 ms), reporting monotonic progress
      and honouring cancellation, so uploading a full track never freezes
@@ -2026,8 +2178,7 @@
       if (tp === null) return null;
     }
     if (!(await tick(0.6))) return null;
-    var shelf = biquadCoeffsQ("highshelf", 1681.97, 0.7071, 3.999, sr);
-    var hp = biquadCoeffsQ("highpass", 38.135, 0.5, 0, sr);
+    var kw2 = bs1770Coeffs(sr), shelf = kw2.pre, hp = kw2.rlb;  // exact BS.1770
     function runBiquadChunked(x, c) {
       var y = new Float32Array(x.length), x1 = 0, x2 = 0, y1 = 0, y2 = 0;
       return (async function () {
@@ -2566,6 +2717,8 @@
     clamp: clamp, db2lin: db2lin, lin2db: lin2db, sanitize: sanitize,
     mulberry32: mulberry32, fft: fft,
     tanhSat: tanhSat, makeTanhCurve: makeTanhCurve,
+    tanhAntiderivative: tanhAntiderivative, ceilingAntiderivative: ceilingAntiderivative,
+    createAdaaTanh: createAdaaTanh, createAdaaCeiling: createAdaaCeiling,
     ceilingClip: ceilingClip, makeCeilingCurve: makeCeilingCurve,
     truePeakLin: truePeakLin, truePeakLinAsync: truePeakLinAsync, truePeakDb: truePeakDb, enforceCeiling: enforceCeiling, enforceCeilingAsync: enforceCeilingAsync,
     TP_RADIUS: TP_R, TP_MARGIN_DB: TP_MARGIN_DB,
@@ -2577,7 +2730,7 @@
     createJilesAtherton: createJilesAtherton,
     pinkNoise: pinkNoise, pinkCompliance: pinkCompliance, bandPowersDb: bandPowersDb,
     smileyFromBandDev: smileyFromBandDev, pinkExcitedMembrane: pinkExcitedMembrane,
-    bark: bark, maskingThresholdDb: maskingThresholdDb, audibilityDelta: audibilityDelta,
+    bark: bark, bs1770Coeffs: bs1770Coeffs, maskingThresholdDb: maskingThresholdDb, audibilityDelta: audibilityDelta,
     evaluateTiers: evaluateTiers, morphParams: morphParams, repairGap: repairGap,
     karplusStrong: karplusStrong, plateDisperser: plateDisperser, plateGroupDelayMs: plateGroupDelayMs,
     springDisperser: springDisperser, springGroupDelayMs: springGroupDelayMs, // deprecated aliases: plate dispersion, NOT spring

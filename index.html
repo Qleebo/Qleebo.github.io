@@ -300,7 +300,7 @@ a{color:var(--cyan)}
     <h2>Every control is real</h2>
     <p class="small mut">Chain: 12 Hz DC high-pass → input trim → mono-maker (M/S, side high-passed at crossover,
     ~12 dB/oct) → mud / presence / de-harsh / air EQ → 24-band skeleton EQ → glue compressor (knee fixed 6 dB) →
-    tanh saturation (4× oversampled waveshaper) → limiter → master (monitor only).
+    tanh saturation (4× oversampled WaveShaper; browser resampling filter is implementation-defined — the Web Audio spec does not fix its coefficients, so no documented-coefficient claim is made for this live path) → limiter → master (monitor only). The JS AUTO/controller render paths use ADAA1 tanh/ceiling (Parker et al. 2016, half-sample delay declared) instead of 1× tanh.
     Realtime preview limiting is a fast compressor approximation and the preview can exceed the ceiling;
     offline render and export use a
     5 ms lookahead gain envelope plus a windowed-sinc true-peak re-measure loop that trims
@@ -453,11 +453,14 @@ a{color:var(--cyan)}
       <div class="ctl">
         <label>Saturation drive <output id="o-drive">0 dB</output></label>
         <input type="range" id="p-drive" min="0" max="24" step="0.5" value="0">
-        <p>Oversampled tanh waveshaper (WaveShaper, oversample 4×). <b>Drive 0 = identity curve
+        <p>Oversampled tanh waveshaper (WaveShaper, oversample 4×; browser resampling filter
+        implementation-defined, coefficients not fixed by the Web Audio spec). <b>Drive 0 = identity curve
         in the qleebo-dsp.js maths only</b> (tanhSat(x,0)=x, verified in Node oracle tests);
         the live 4×-oversampled WaveShaper path still resamples, so live drive-0 audio is
-        <b>not claimed bit-identical</b> to its input. This is <b>not</b> ADAA — ADAA lives in
-        the native plugin.</p>
+        <b>not claimed bit-identical</b> to its input. The JS AUTO/controller saturation and
+        ceiling paths are <b>ADAA1</b> (Parker/Zavalishin/Le Bivic 2016, antiderivative
+        ln cosh, half-sample delay declared in latency); measured alias improvement is in
+        tests/adaa-unified-proof.test.mjs.</p>
       </div>
       <div class="ctl">
         <label>Limiter ceiling <output id="o-ceil">−1.0 dB</output></label>
@@ -817,7 +820,7 @@ const PARAM_DEFS=[
  {k:"compRatio",label:"Glue ratio",min:1.5,max:6,step:.1,def:2.5,unit:":1",hint:"Higher = more crest loss. Penalised in the objective."},
  {k:"compAtk",label:"Glue attack",min:1,max:100,step:1,def:20,unit:"ms",hint:"Slower attack preserves transients and punch."},
  {k:"compRel",label:"Glue release",min:20,max:600,step:5,def:100,unit:"ms",hint:"Too fast pumps; too slow flattens. Crest-aware in the native core."},
- {k:"sat",label:"Tanh saturation drive",min:0,max:40,step:1,def:12,unit:"%",hint:"0% = identity curve. ADAA in native core; 4× oversampled waveshaper here. Inputs beyond ±1 at the waveshaper clamp to ±1 before the limiter."},
+ {k:"sat",label:"Tanh saturation drive",min:0,max:40,step:1,def:12,unit:"%",hint:"0% = identity curve. ADAA1 (half-sample) in JS AUTO paths + native core; 4× oversampled WaveShaper (implementation-defined browser filter) in this live chain. Inputs beyond ±1 at the waveshaper clamp to ±1 before the limiter."},
  {k:"ceiling",label:"Limiter ceiling (export dBTP; preview approx.)",min:-3,max:-0.1,step:.1,def:-1,unit:"dBTP",hint:"Render/export: lookahead envelope + sinc true-peak re-measure loop (trims to ceiling − 0.30 dB by that estimator). Preview is a compressor approximation and the preview can exceed this ceiling."},
  {k:"master",label:"Master volume",min:0,max:100,step:1,def:85,unit:"%",hint:"Monitor level. Does not affect export loudness."},
 ];
@@ -3582,8 +3585,7 @@ const TESTS = [
       for (let x = -3; x <= 3; x += 0.05)
         maxErr = Math.max(maxErr, Math.abs((F(x + h) - F(x - h)) / (2 * h) - Math.tanh(x)));
       return { pass: maxErr < 1e-6, meas: "d/dx[ln cosh x] vs tanh(x), max error over x∈[−3,3] = " +
-        maxErr.toExponential(2) + " (threshold < 1e-6). The page's saturation is oversampled tanh, " +
-        "not ADAA; this verifies the identity the native ADAA stage relies on." };
+        maxErr.toExponential(2) + " (threshold < 1e-6). This is the antiderivative identity the page's JS ADAA1 saturation/ceiling (half-sample delay) and the native ADAA stage rely on; the live monitor chain remains a 4x WaveShaper." };
     } },
   { id:"blep", name:"PolyBLEP aliasing vs naive saw (FFT measurement)",
     run: async () => {
