@@ -1319,6 +1319,25 @@ function buildChain(ctx,p,offline){
   tail.connect(output);
   return {input,output,trim,sideHP,sideGain,mud,pres,deharsh,air,dynBands,comp,sat,limiter};
 }
+/* Zero-click splice (keep-building-0810): 20 ms raised-cosine gain
+   ramp for bypass/A-B/preset splices. Current value estimated from
+   the previous ramp state so rapid retriggers (A/B hold) splice from
+   the in-flight value, not the old target. Fallback tau 20 ms. */
+const _rampState=new WeakMap();
+function rampGain20(param,to,t){
+  const prev=_rampState.get(param);
+  let from=param.value;
+  if(prev){const u=Math.min(1,Math.max(0,(t-prev.start)/0.02));
+    from=prev.from+(prev.to-prev.from)*(0.5-0.5*Math.cos(Math.PI*u));}
+  try{
+    if(param.cancelAndHoldAtTime)param.cancelAndHoldAtTime(t);
+    else param.cancelScheduledValues(t);
+    param.setValueCurveAtTime(Q.raisedCosineCurve(from,to,97),t,0.02);
+  }catch(e){ try{param.setTargetAtTime(to,t,0.02);}catch(_){} }
+  _rampState.set(param,{from:from,to:to,start:t});
+}
+window.rampGain20=rampGain20;
+let _satCurveKey=null; // WaveShaper curve swaps only on real change
 function applyLive(){
   if(!live||!live.chain)return;
   const c=live.chain,t=AC.currentTime;
@@ -1330,7 +1349,7 @@ function applyLive(){
   c.dynBands.forEach((b,i)=>set(b.gain,eqCorrection[i]*params.dynEq/100));
   set(c.comp.threshold,params.compThr); set(c.comp.ratio,params.compRatio);
   set(c.comp.attack,params.compAtk/1000); set(c.comp.release,params.compRel/1000);
-  c.sat.curve=satCurve(params.sat);
+  if(_satCurveKey!==params.sat){_satCurveKey=params.sat;c.sat.curve=satCurve(params.sat);}
   if(c.limiter)set(c.limiter.threshold,params.ceiling);
   if(live.master)set(live.master.gain,params.master/100);
   if(live.bypassGain&&monitorMode==="bypass")set(live.bypassGain.gain,db2lin(abMatchDb));
@@ -1389,10 +1408,16 @@ function setMonitor(mode,instant){
   if(sl)sl.textContent="live spectrum (monitored: "+(mode==="proc"?"mastered":mode==="bypass"?"original":"residual")+")";
   document.querySelectorAll("[data-mode]").forEach(b=>b.classList.toggle("on",b.dataset.mode===mode));
   if(!live||!AC)return;
-  const t=AC.currentTime, tc=instant?0.001:0.03;
-  live.procGain.gain.setTargetAtTime(mode==="proc"?1:0,t,tc);
-  live.bypassGain.gain.setTargetAtTime(mode==="bypass"?db2lin(abMatchDb):0,t,tc);
-  live.residGain.gain.setTargetAtTime(mode==="resid"?1:0,t,tc);
+  const t=AC.currentTime;
+  if(instant){ // graph build, no source yet: direct set, no splice heard
+    live.procGain.gain.setValueAtTime(mode==="proc"?1:0,t);
+    live.bypassGain.gain.setValueAtTime(mode==="bypass"?db2lin(abMatchDb):0,t);
+    live.residGain.gain.setValueAtTime(mode==="resid"?1:0,t);
+  }else{ // A/B/bypass splice: 20 ms raised-cosine, zero-click
+    rampGain20(live.procGain.gain,mode==="proc"?1:0,t);
+    rampGain20(live.bypassGain.gain,mode==="bypass"?db2lin(abMatchDb):0,t);
+    rampGain20(live.residGain.gain,mode==="resid"?1:0,t);
+  }
 }
 
 /* ============================== offline render + limiter ============================== */
@@ -1861,12 +1886,20 @@ async function perfectMaster(){
     setStatus("perfectStatus","No measurable signal/loudness (digital silence, empty, or DC-only) — PERFECT search not run; no optimum invented.");
     btn.disabled=false; $("prog").style.display="none"; return;
   }
-  const ex=excerpt(source.L,source.R,source.sr,8);
+  const ex0=excerpt(source.L,source.R,source.sr,8);
+  // Stage-0 -6 dB headroom first, down-only (keep-building-0810):
+  // candidates render at the -6 peak-estimate operating point;
+  // winner trim translated back (+hrDb) before apply, ceiling last
+  // in renderOffline/renderFullCompare. Copies scaled, source intact.
+  const hrStage0=Q.headroomStage0(analysis.truePeakDb);
+  const ex={L:Float32Array.from(ex0.L),R:Float32Array.from(ex0.R)};
+  if(hrStage0.deltaDb<0){const hg=db2lin(hrStage0.deltaDb);
+    for(let i=0;i<ex.L.length;i++){ex.L[i]*=hg;ex.R[i]*=hg;}}
   const baseCrest=analysis.crestDb;
   // analytic initialisation from measured faults
   const loudErr=target-analysis.lufs;
   const analytic={...params,
-    trim:clamp(params.trim+loudErr*0.55,-12,12),
+    trim:clamp(params.trim+loudErr*0.55-hrStage0.deltaDb,-12,12), // centred at Stage-0 operating point
     monoHz:(analysis.lowSideRatio!=null&&analysis.lowSideRatio>0.15)?Math.max(params.monoHz,140):params.monoHz,
     width:(analysis.monoLossDb!=null&&analysis.monoLossDb<-3)?clamp(params.width-(-analysis.monoLossDb-3)*7,40,150):params.width,
     mud:clamp(params.mud-clamp(eqDeviation[9],-3,3)*0.4,-6,3),
@@ -1925,11 +1958,17 @@ async function perfectMaster(){
     }
   }
   $("prog").firstElementChild.style.width="100%";
+  // Winner-only makeup translation: operating-point trim -> source trim
+  // (exact level equivalence through the chain; clamp declared in log).
+  best={...best,p:{...best.p,trim:clamp(best.p.trim+hrStage0.deltaDb,-12,12)}};
   // apply best (keep master monitor level)
   const keepMaster=params.master;
   Object.assign(params,best.p); params.master=keepMaster;
   syncControlLabels(); applyLive(); drawEQ();
   decision={seed,targetLufs:target,excerptSeconds:8,candidateCount:nCand,
+    headroomStage0:{deltaDb:+hrStage0.deltaDb.toFixed(2),targetDb:hrStage0.targetDb,
+      peakDb:hrStage0.peakDb==null?null:+hrStage0.peakDb.toFixed(2),
+      basis:"analysis truePeakDb web estimate, down-only; candidates at -6 operating point, winner trim translated back, ceiling last"},
     chosenIndex:best.i,chosenLabel:best.p.label,score:+best.score.toFixed(4),
     scoreParts:Object.fromEntries(Object.entries(best.parts).map(([k,v])=>[k,+v.toFixed(4)])),
     params:Object.fromEntries(PARAM_DEFS.map(d=>[d.k,+params[d.k].toFixed(3)])),
@@ -1951,7 +1990,7 @@ async function perfectMaster(){
     <td data-k="Mono loss">${sgn(r.a.monoLossDb,1)}</td><td data-k="Harsh">${sgn(r.a.harshDb,1)}</td>
     <td data-k="Trim/Comp/Sat">${sgn(r.p.trim,1)} / ${fmt(r.p.compThr,0)}dB ${fmt(r.p.compRatio,1)}:1 / ${Math.round(r.p.sat)}%</td></tr>`).join("");
   setStatus("perfectStatus",
-    `★ Candidate ${best.i} (${best.p.label}) wins · score ${fmt(best.score,2)} · ${fmt(best.a.lufs,1)} LUFS* (target ${target}) · TP ${fmt(best.a.truePeakDb,2)} dBTP* · crest ${fmt(best.a.crestDb,1)} dB · mono ${sgn(best.a.monoLossDb,1)} dB. Best on excerpt under stated objective; settings applied — override anything below. Rendering full track for A/B match…`);
+    `★ Candidate ${best.i} (${best.p.label}) wins · score ${fmt(best.score,2)} · ${fmt(best.a.lufs,1)} LUFS* (target ${target}) · TP ${fmt(best.a.truePeakDb,2)} dBTP* · crest ${fmt(best.a.crestDb,1)} dB · mono ${sgn(best.a.monoLossDb,1)} dB · Stage-0 headroom ${sgn(hrStage0.deltaDb,2)} dB down-only to -6 dB peak-estimate operating point (winner trim translated back, ceiling last). Best on excerpt under stated objective; settings applied — override anything below. Rendering full track for A/B match…`);
   await renderFullCompare();
   btn.disabled=false;
   setTimeout(()=>{$("prog").style.display="none"},600);
@@ -2243,7 +2282,7 @@ CHANNELS.forEach(c => {
   $("pn-" + c.id).addEventListener("input", e => {
     c.pan = parseFloat(e.target.value);
     $("pan-" + c.id).textContent = c.pan.toFixed(2);
-    if (chanNodes[c.id]) chanNodes[c.id].panner.pan.setTargetAtTime(c.pan, ctx.currentTime, 0.01);
+    if (chanNodes[c.id]) chanNodes[c.id].panner.pan.setTargetAtTime(c.pan, ctx.currentTime, 0.02); // tau>=11ms slew
   });
   $("mute-" + c.id).onclick = () => {
     c.mute = !c.mute; $("mute-" + c.id).className = c.mute ? "mute-on" : ""; applyChannelGains();
@@ -2259,7 +2298,7 @@ function applyChannelGains() {
   const anySolo = CHANNELS.some(c => c.solo);
   CHANNELS.forEach(c => {
     const audible = !c.mute && (!anySolo || c.solo);
-    chanNodes[c.id].gain.gain.setTargetAtTime(audible ? db2lin(c.vol) : 0, ctx.currentTime, 0.01);
+    chanNodes[c.id].gain.gain.setTargetAtTime(audible ? db2lin(c.vol) : 0, ctx.currentTime, 0.02); // mute/solo/volume slew tau>=11ms
   });
 }
 
@@ -2766,7 +2805,8 @@ function fmtNum(v, digits) {
 }
 function hierarchyStage(m){ /* explicit stage map first; keywords only as fallback */
   var st=String((m&&m.stage)||"").toLowerCase(), mv=String((m&&m.move)||"").toLowerCase();
-  var MAP={"analyse":0,"fxnorm":0,"trim":0,"gain-staging":0,"repair":1,"masking":1,
+  var MAP={"headroom-stage0":0,"analyse":0,"fxnorm":0,"trim":0,"gain-staging":0,"repair":1,"masking":1,
+    "timbre-estimate":3,"vocal-estimate":3,"ms-image":2,"sidechain-estimate":5,
     "mono-bass-guard":2,"polarity":2,"phase":2,"corrective-eq":3,"de-ess":3,"dynamic-eq":3,
     "tape-warmth":4,"saturation":4,"dynamics":5,"duck":5,"sidechain":5,"compressor":5,
     "polarity-hp-air-width-space":6,"width":6,"space":6,"reverb":6,
@@ -3009,7 +3049,7 @@ async function startAudio() {
         // Revoke live claims and restore the bypass path (never silent chain).
         enhWorklet = null; enhRing = null;
         enhTransportState = "unavailable"; updateTransportPill();
-        nodes.enhBypass.gain.setTargetAtTime(1, c.currentTime, 0.01);
+        window.rampGain20(nodes.enhBypass.gain, 1, c.currentTime); // bypass splice 20ms raised-cosine
         setEnhSlidersEnabled(false);
         $("enhStatus").innerHTML = "enhancer: <b>unavailable — bypassed</b> (processor error after load) — sliders disabled";
         logEvent("audio", "enhancer processor error; bypass restored, transport claim revoked");
@@ -3065,22 +3105,23 @@ $("toneBtn").onclick = () => {
 };
 
 /* ---------- plugin lab params ---------- */
+let _satCurveKey2 = null, _clipCurveKey = null;
 function applyParams() {
   if (!ctx) return;
-  const t = ctx.currentTime, tc = 0.02;
+  const t = ctx.currentTime, tc = 0.02; // gain slew tau 20ms >= 11ms floor
   nodes.trim.gain.setTargetAtTime(db2lin(P.trim), t, tc);
   nodes.mono.sideHP.frequency.setTargetAtTime(P.mono, t, tc);
   nodes.mud.gain.setTargetAtTime(P.mud, t, tc);
   nodes.pres.gain.setTargetAtTime(P.pres, t, tc);
   nodes.air.gain.setTargetAtTime(P.air, t, tc);
   nodes.glue.threshold.setTargetAtTime(P.glue, t, tc);
-  nodes.shaper.curve = tanhCurve();
+  if (_satCurveKey2 !== P.drive) { _satCurveKey2 = P.drive; nodes.shaper.curve = tanhCurve(); }
   nodes.drivePre.gain.setTargetAtTime(1, t, tc);
   nodes.drivePost.gain.setTargetAtTime(1 / (1 + 0.15 * satK(P.drive)), t, tc);
   if (nodes.width) nodes.width.side.gain.setTargetAtTime(P.width / 100, t, tc);
-  if (nodes.pol) nodes.pol.gain.setTargetAtTime(polarity, t, 0.01);
+  if (nodes.pol) nodes.pol.gain.setTargetAtTime(polarity, t, 0.02); // polarity slew through zero
   nodes.limiter.threshold.setTargetAtTime(P.ceil, t, tc);
-  nodes.clip.curve = ceilingCurve(P.ceil);
+  if (_clipCurveKey !== P.ceil + "|" + clipOn) { _clipCurveKey = P.ceil + "|" + clipOn; nodes.clip.curve = ceilingCurve(P.ceil); }
   nodes.master.gain.setTargetAtTime(db2lin(P.master), t, tc);
 }
 const PARAM_UI = [
@@ -3123,14 +3164,14 @@ $("abBtn").onclick = () => {
     } else {
       note = "No signal to measure, so bypass matched at 0 dB. Play the loop, then switch for a real match.";
     }
-    nodes.bypassGain.gain.setTargetAtTime(db2lin(matchDb), t, 0.015);
-    nodes.chainGain.gain.setTargetAtTime(0, t, 0.015);
+    window.rampGain20(nodes.bypassGain.gain, db2lin(matchDb), t);
+    window.rampGain20(nodes.chainGain.gain, 0, t);
     peakHold = 0; // A/B switch: hold restarts for the newly heard path
     bypassed = true; $("o-ab").textContent = "bypass"; $("abBtn").textContent = "Hear processed";
     $("dawAbNote").textContent = note; logEvent("ab", note);
   } else {
-    nodes.chainGain.gain.setTargetAtTime(1, t, 0.015);
-    nodes.bypassGain.gain.setTargetAtTime(0, t, 0.015);
+    window.rampGain20(nodes.chainGain.gain, 1, t);
+    window.rampGain20(nodes.bypassGain.gain, 0, t);
     peakHold = 0; // A/B switch: hold restarts for the newly heard path
     bypassed = false; $("o-ab").textContent = "processed";
     $("abBtn").textContent = "Hear bypass (RMS-matched)";
@@ -3146,7 +3187,7 @@ $("clipToggle").onclick = () => {
   $("clipToggle").textContent = "Ceiling clip: " + (clipOn ? "on" :
     "off (bypassed, identity curve — live 4× resampling still in path)");
   $("clipToggle").setAttribute("aria-pressed", clipOn);
-  if (ctx) nodes.clip.curve = ceilingCurve(P.ceil);
+  if (ctx) { _clipCurveKey = null; applyParams(); }
   logEvent("chain", "ceiling clip " + (clipOn ? "on" : "bypassed"));
 };
 $("polBtn").onclick = () => {
@@ -3158,8 +3199,8 @@ $("rotBtn").onclick = () => {
   if (!ctx) { $("rotRead").textContent = "Start audio first."; return; }
   if (rotatorOn) {
     rotatorOn = false;
-    nodes.rotWet.gain.setTargetAtTime(0, ctx.currentTime, 0.02);
-    nodes.rotBypass.gain.setTargetAtTime(1, ctx.currentTime, 0.02);
+    window.rampGain20(nodes.rotWet.gain, 0, ctx.currentTime);
+    window.rampGain20(nodes.rotBypass.gain, 1, ctx.currentTime);
     $("rotRead").textContent = "Rotator off (bypass).";
     return;
   }
@@ -3181,8 +3222,8 @@ $("rotBtn").onclick = () => {
     "Gate failed (needs Δcrest ≥0.5 dB, TP not rising) — rotator stays OFF.");
   if (g.engage) {
     rotatorOn = true;
-    nodes.rotBypass.gain.setTargetAtTime(0, ctx.currentTime, 0.02);
-    nodes.rotWet.gain.setTargetAtTime(1, ctx.currentTime, 0.02);
+    window.rampGain20(nodes.rotBypass.gain, 0, ctx.currentTime);
+    window.rampGain20(nodes.rotWet.gain, 1, ctx.currentTime);
   }
   logEvent("phase", "rotator gate Δcrest " + g.deltaDb.toFixed(2) + " dB, engage=" + g.engage);
 };

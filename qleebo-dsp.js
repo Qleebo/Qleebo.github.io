@@ -1301,6 +1301,142 @@
       { id: "export", label: "Export", bypassKind: "none", keys: [] }
     ];
   }
+
+  /* ---------- zero-click splices + Stage-0 headroom + evidence ----------
+     Clean-room, keep-building-0810. Raised-cosine (Hann) splice shape:
+     w(u)=0.5-0.5*cos(pi*u), zero slope at both ends, so bypass/A-B/
+     preset gain splices have no step and no slope discontinuity.
+     Live path schedules this curve over 20 ms via setValueCurveAtTime
+     (dense points; Web Audio linearly interpolates between them).
+     Gain slew: exponential approach with tau floored at 11 ms.
+     Stage-0 headroom: down-only trim to -6 dB peak-estimate basis;
+     quiet material untouched (raising it only raises the noise floor),
+     loudness makeup later, ceiling last. Evidence moves below are
+     labelled estimates/proxies from existing web analysis only -- no
+     vocal detector, no stem separation, no lab claim. */
+  function raisedCosineCurve(from, to, points) {
+    var a = isFinite(from) ? from : 0, b = isFinite(to) ? to : 0;
+    var n = Math.max(2, Math.min(4097, Math.floor(isFinite(points) ? points : 97)));
+    var out = new Float32Array(n);
+    for (var i = 0; i < n; i++) {
+      var u = i / (n - 1), w = 0.5 - 0.5 * Math.cos(Math.PI * u);
+      out[i] = a + (b - a) * w;
+    }
+    out[0] = a; out[n - 1] = b; // endpoints exact
+    return out;
+  }
+  function crossfadeBuffers(oldBuf, newBuf, sr, ms) {
+    var n = newBuf ? newBuf.length : 0, out = new Float64Array(n);
+    var win = Math.max(0, Math.min(n,
+      Math.round((isFinite(ms) && ms > 0 ? ms : 20) / 1000 * (sr > 0 ? sr : 48000))));
+    for (var i = 0; i < n; i++) {
+      var nv = sanitize(newBuf[i]);
+      if (i < win && oldBuf && i < oldBuf.length) {
+        var u = win > 1 ? i / (win - 1) : 1;
+        var w = 0.5 - 0.5 * Math.cos(Math.PI * u);
+        out[i] = sanitize(oldBuf[i]) * (1 - w) + nv * w;
+      } else out[i] = nv; // outside window: bit-exact new (leak bound)
+    }
+    return out;
+  }
+  function gainSlewTauSec(requested) {
+    return isFinite(requested) && requested > 0.011 ? requested : 0.011;
+  }
+  function applyGainSlewDb(x, sr, fromDb, toDb, tauSec) {
+    var n = x ? x.length : 0, out = new Float64Array(n);
+    var tau = gainSlewTauSec(tauSec), rate = sr > 0 ? sr : 48000;
+    var coef = 1 - Math.exp(-1 / (tau * rate));
+    var g = db2lin(isFinite(fromDb) ? fromDb : 0);
+    var target = db2lin(isFinite(toDb) ? toDb : 0);
+    for (var i = 0; i < n; i++) {
+      g += coef * (target - g); // per-sample step <= coef*|target-g|
+      out[i] = sanitize(x[i]) * g;
+    }
+    return out;
+  }
+  var HEADROOM_TARGET_DB = -6;
+  function headroomStage0(peakDb) {
+    if (typeof peakDb !== "number" || !isFinite(peakDb))
+      return { deltaDb: 0, targetDb: HEADROOM_TARGET_DB, peakDb: null,
+        reason: "no measurable peak: Stage-0 headroom identity, nothing invented" };
+    var delta = Math.min(0, HEADROOM_TARGET_DB - peakDb); // down-only
+    return { deltaDb: delta, targetDb: HEADROOM_TARGET_DB, peakDb: peakDb,
+      reason: delta < 0
+        ? "Stage-0 headroom down-only trim " + delta.toFixed(2) +
+          " dB to -6 dB peak-estimate operating point (makeup later, ceiling last)"
+        : "Stage-0 headroom: peak estimate " + peakDb.toFixed(2) +
+          " dB already at/below -6 dB, down-only identity (quiet untouched)" };
+  }
+  function headroomMove(hr, basis, seed) {
+    return { stage: "headroom-stage0", delta: hr.deltaDb,
+      reason: hr.reason + "; basis: " + basis,
+      evidence: { value: hr.peakDb, bound: HEADROOM_TARGET_DB,
+        margin: hr.peakDb === null ? null : HEADROOM_TARGET_DB - (hr.peakDb + hr.deltaDb),
+        firstFailure: null, seed: seed == null ? 1337 : seed, spectrum: [],
+        metamorphic: "down-only: quiet/at-target identity probe",
+        coverage: "full-signal", sensitivity: "not measured",
+        taxonomy: "headroom-stage0" } };
+  }
+  /* Timbre/vocal/M-S/sidechain evidence from existing analysis fields.
+     Every value is an estimate/proxy and labelled so in the reason:
+     timbre = pink score/slope + band-deviation RMS; vocal = HF
+     sibilance-ratio proxy (no vocal detector in web analysis);
+     M-S = side/mid + mono loss + sub correlation; sidechain =
+     transient-density/crest duck-need proxy (actual duck evidence is
+     logged by the orchestrate sidechain stage itself). Silence or
+     missing analysis => no moves, nothing invented. */
+  function evidenceMoves(before, after) {
+    if (!before || typeof before.lufs !== "number" || !isFinite(before.lufs)) return [];
+    var a = after && typeof after.lufs === "number" && isFinite(after.lufs) ? after : before;
+    function bandDevRms(an) {
+      if (!an.bands || !an.bands.length) return null;
+      var s = 0, c = 0;
+      an.bands.forEach(function (b) { if (isFinite(b.devDb)) { s += b.devDb * b.devDb; c++; } });
+      return c ? Math.sqrt(s / c) : null;
+    }
+    function num(v) { return typeof v === "number" && isFinite(v) ? v : null; }
+    function fmt(v, d) { return v === null ? "n/a" : v.toFixed(d == null ? 2 : d); }
+    var devB = bandDevRms(before), devA = bandDevRms(a);
+    var sib = num(before.sibilanceRatio), sibA = num(a.sibilanceRatio);
+    var sm = num(before.sideMidRatio), smA = num(a.sideMidRatio);
+    var td = num(before.transientDensity), crest = num(before.crestDb);
+    function ev(value, bound, margin, taxonomy) {
+      return { value: value, bound: bound, margin: margin, firstFailure: null,
+        seed: 1337, spectrum: [], metamorphic: "before/after analysis delta",
+        coverage: "full-signal", sensitivity: "not measured", taxonomy: taxonomy };
+    }
+    return [
+      { stage: "timbre-estimate",
+        delta: (devB !== null && devA !== null) ? devA - devB : 0,
+        reason: "timbre estimate (proxy: pink score/slope + band-deviation RMS, " +
+          "not a timbre model): pink " + fmt(num(before.pinkScore), 0) + " -> " +
+          fmt(num(a.pinkScore), 0) + ", slope " + fmt(num(before.pinkSlope)) + " -> " +
+          fmt(num(a.pinkSlope)) + " dB/oct, band-dev RMS " + fmt(devB) + " -> " + fmt(devA) + " dB",
+        evidence: ev(devA, 3, devA === null ? null : 3 - devA, "timbre-estimate") },
+      { stage: "vocal-estimate",
+        delta: (sib !== null && sibA !== null) ? sibA - sib : 0,
+        reason: "vocal/sibilance estimate (proxy: >=4 kHz energy ratio, no vocal " +
+          "detector in web analysis): ratio " + fmt(sib, 3) + " -> " + fmt(sibA, 3) +
+          (sib !== null && sib > 0.15 ? " (>0.15: de-ess need indicated)" : " (<=0.15: no de-ess need indicated)"),
+        evidence: ev(sibA, 0.15, sibA === null ? null : 0.15 - sibA, "vocal-estimate") },
+      { stage: "ms-image",
+        delta: (sm !== null && smA !== null) ? smA - sm : 0,
+        reason: "M-S image estimate (proxy: side/mid RMS + mono loss + sub correlation): " +
+          "side/mid " + fmt(sm, 3) + " -> " + fmt(smA, 3) + ", mono loss " +
+          fmt(num(before.monoLossDb)) + " -> " + fmt(num(a.monoLossDb)) +
+          " dB, sub corr " + fmt(num(before.subCorrelation), 3),
+        evidence: ev(num(a.monoLossDb), -3,
+          num(a.monoLossDb) === null ? null : num(a.monoLossDb) + 3, "ms-image") },
+      { stage: "sidechain-estimate",
+        delta: td === null ? 0 : td,
+        reason: "sidechain-need estimate (proxy: transient density + crest, " +
+          "actual duck measured only in orchestrate sidechain stage): " +
+          fmt(td, 1) + " transients/s, crest " + fmt(crest, 1) + " dB" +
+          (td !== null && td > 4 ? " (dense transients: BPM duck candidate)" :
+            " (sparse transients: duck need low)"),
+        evidence: ev(td, 4, td === null ? null : 4 - td, "sidechain-estimate") }
+    ];
+  }
   function createBoundedResidualSlot(opts) {
     opts = opts || {};
     var physicalParams = Object.freeze(Object.assign({}, opts.physicalParams || {}));
@@ -1700,6 +1836,12 @@
     var preset = AUTO_TARGETS[opts.preset] || null;
     var targetLufs = (opts.targetLufs == null || !isFinite(opts.targetLufs)) ? (preset ? preset.lufs : -14) : opts.targetLufs;
     var ceilingDb = opts.ceilingDb == null ? (preset ? preset.ceilingDb : -1) : opts.ceilingDb;
+    // Stage-0 -6 dB headroom first, down-only (keep-building-0810):
+    // chain operates at -6 peak-estimate point; loudness gain below is
+    // the makeup, ceiling enforcement stays last. before = original.
+    var hrStage0 = headroomStage0(before.truePeakDb);
+    if (hrStage0.deltaDb < 0) { var hrG = db2lin(hrStage0.deltaDb);
+      for (var hrI = 0; hrI < L.length; hrI++) { L[hrI] *= hrG; R[hrI] *= hrG; } }
     var macros = opts.macros || {}, pref = opts.preference || {};
     var base = {
       eqAmt: strength, air: clamp(((macros.air || 0) + clamp(pref.air || 0, -0.3, 0.3)) * strength, 0, 1),
@@ -1871,6 +2013,7 @@
     } else restoreDb = 0;
     var after = best.after;
     var moves = [
+      headroomMove(hrStage0, "before.truePeakDb estimate (tpEstimated; fast polyphase sync / sample-peak proxy async)", opts.seed),
       { stage: "analyse", delta: before.lufs, reason: "LUFS " + before.lufs.toFixed(2) + " TP " + before.truePeakDb.toFixed(2) + " corr " + (before.correlation || 0).toFixed(3) + " pink " + Math.round(before.pinkScore) },
       { stage: "corrective-eq", delta: p.eqAmt, reason: "pink-deviation EQ capped +-4dB, amount " + p.eqAmt.toFixed(2) },
       { stage: "mono-bass-guard", delta: before.subCorrelation || 0, reason: (p.raw ? "not engaged (raw candidate won); " : "") + "sub corr " + (before.subCorrelation || 0).toFixed(3) + (before.subCorrelation < 0.3 ? " <0.3: fold sub to mono" : ": partial fold") },
@@ -1882,7 +2025,7 @@
       { stage: "polarity-hp-air-width-space", delta: p.width, reason: "polarity flip " + (before.correlation < -0.8 ? "engaged" : "not engaged") + ", 18Hz HP, air " + p.air.toFixed(2) + ", width " + p.width.toFixed(2) + ", space " + p.space.toFixed(2) },
       { stage: "optimiser", delta: baselineObjective - best.objective, reason: "seeded search on " + (capped ? "loudest 8s excerpt (duration-capped, winner re-rendered full)" : "full signal") + " (raw+base+gentle+need-gated mono/loud/width-preserving+random) vs raw+gain+ceiling baseline, candidate " + (best.idx + 1) + "/8, objective " + best.objective.toFixed(3) + " vs baseline " + baselineObjective.toFixed(3) + ", scored vs effective target " + effTarget.toFixed(2) + " LUFS (strength " + strength + ")" + (restoreDb > 0 ? ", exact-TP loudness restoration +" + restoreDb.toFixed(2) + "dB (proxy margin recovered, ceiling-" + TP_MARGIN_DB.toFixed(2) + " exact bound held, objective is delivered signal)" : "") + ", Tier3 width side/mid " + (before.sideMidRatio == null ? "n/a" : before.sideMidRatio.toFixed(3)) + " -> " + (after.sideMidRatio == null ? "n/a" : after.sideMidRatio.toFixed(3)) }
     ];
-    moves.forEach(function (m) { m.evidence = { value: m.delta, bound: ceilingDb,
+    moves.forEach(function (m) { if (m.evidence) return; m.evidence = { value: m.delta, bound: ceilingDb,
       margin: ceilingDb - after.truePeakDb, firstFailure: null, seed: opts.seed == null ? 1337 : opts.seed,
       spectrum: after.bands ? after.bands.map(function (b) { return b.db; }) : [],
       metamorphic: "candidate-vs-baseline objective", coverage: "full-signal",
@@ -1892,6 +2035,7 @@
       evidence: { value: after.monoLossDb, bound: -3, margin: (after.monoLossDb || 0) + 3, firstFailure: null,
         seed: opts.seed == null ? 1337 : opts.seed, spectrum: [], metamorphic: "antiphase probe",
         coverage: "full-signal", sensitivity: "strength", taxonomy: "translation" } });
+    evidenceMoves(before, after).forEach(function (m) { moves.push(m); });
     return { L: best.out[0], R: best.out[1], before: before, after: after, moves: moves,
       params: p, objective: best.objective, baselineObjective: baselineObjective,
       latencySamples: p.driveDb > 0.01 ? 0.5 : 0, // ADAA1 clipper half-sample; scope declared in move log
@@ -1991,6 +2135,12 @@
     var preset = AUTO_TARGETS[opts.preset] || null;
     var targetLufs = (opts.targetLufs == null || !isFinite(opts.targetLufs)) ? (preset ? preset.lufs : -14) : opts.targetLufs;
     var ceilingDb = opts.ceilingDb == null ? (preset ? preset.ceilingDb : -1) : opts.ceilingDb;
+    // Stage-0 -6 dB headroom first, down-only (keep-building-0810):
+    // chain operates at -6 peak-estimate point; loudness gain below is
+    // the makeup, ceiling enforcement stays last. before = original.
+    var hrStage0 = headroomStage0(before.truePeakDb);
+    if (hrStage0.deltaDb < 0) { var hrG = db2lin(hrStage0.deltaDb);
+      for (var hrI = 0; hrI < L.length; hrI++) { L[hrI] *= hrG; R[hrI] *= hrG; } }
     var macros = opts.macros || {}, pref = opts.preference || {};
     var base = {
       eqAmt: strength, air: clamp(((macros.air || 0) + clamp(pref.air || 0, -0.3, 0.3)) * strength, 0, 1),
@@ -2164,6 +2314,7 @@
     } else restoreDb = 0;
     var after = best.after;
     var moves = [
+      headroomMove(hrStage0, "before.truePeakDb estimate (tpEstimated; fast polyphase sync / sample-peak proxy async)", opts.seed),
       { stage: "analyse", delta: before.lufs, reason: "LUFS " + before.lufs.toFixed(2) + " TP " + before.truePeakDb.toFixed(2) + " corr " + (before.correlation || 0).toFixed(3) + " pink " + Math.round(before.pinkScore) },
       { stage: "corrective-eq", delta: p.eqAmt, reason: "pink-deviation EQ capped +-4dB, amount " + p.eqAmt.toFixed(2) },
       { stage: "mono-bass-guard", delta: before.subCorrelation || 0, reason: (p.raw ? "not engaged (raw candidate won); " : "") + "sub corr " + (before.subCorrelation || 0).toFixed(3) + (before.subCorrelation < 0.3 ? " <0.3: fold sub to mono" : ": partial fold") },
@@ -2175,7 +2326,7 @@
       { stage: "polarity-hp-air-width-space", delta: p.width, reason: "polarity flip " + (before.correlation < -0.8 ? "engaged" : "not engaged") + ", 18Hz HP, air " + p.air.toFixed(2) + ", width " + p.width.toFixed(2) + ", space " + p.space.toFixed(2) },
       { stage: "optimiser", delta: baselineObjective - best.objective, reason: "seeded search on " + (capped ? "loudest 8s excerpt (duration-capped, winner re-rendered full)" : "full signal") + " (raw+base+gentle+need-gated mono/loud/width-preserving+random) vs raw+gain+ceiling baseline, candidate " + (best.idx + 1) + "/8, objective " + best.objective.toFixed(3) + " vs baseline " + baselineObjective.toFixed(3) + ", scored vs effective target " + effTarget.toFixed(2) + " LUFS (strength " + strength + ")" + (restoreDb > 0 ? ", exact-TP loudness restoration +" + restoreDb.toFixed(2) + "dB (proxy margin recovered, ceiling-" + TP_MARGIN_DB.toFixed(2) + " exact bound held, objective is delivered signal)" : "") + ", Tier3 width side/mid " + (before.sideMidRatio == null ? "n/a" : before.sideMidRatio.toFixed(3)) + " -> " + (after.sideMidRatio == null ? "n/a" : after.sideMidRatio.toFixed(3)) }
     ];
-    moves.forEach(function (m) { m.evidence = { value: m.delta, bound: ceilingDb,
+    moves.forEach(function (m) { if (m.evidence) return; m.evidence = { value: m.delta, bound: ceilingDb,
       margin: ceilingDb - after.truePeakDb, firstFailure: null, seed: opts.seed == null ? 1337 : opts.seed,
       spectrum: after.bands ? after.bands.map(function (b) { return b.db; }) : [],
       metamorphic: "candidate-vs-baseline objective", coverage: "full-signal",
@@ -2185,6 +2336,7 @@
       evidence: { value: after.monoLossDb, bound: -3, margin: (after.monoLossDb || 0) + 3, firstFailure: null,
         seed: opts.seed == null ? 1337 : opts.seed, spectrum: [], metamorphic: "antiphase probe",
         coverage: "full-signal", sensitivity: "strength", taxonomy: "translation" } });
+    evidenceMoves(before, after).forEach(function (m) { moves.push(m); });
     if(!(await tick(1))) return null;
     return { L: best.out[0], R: best.out[1], before: before, after: after, moves: moves,
       params: p, objective: best.objective, baselineObjective: baselineObjective,
@@ -3426,6 +3578,28 @@
       add("crest", +analysis.crestDb.toFixed(2), 18, 14, "dual-release mastering compression, crest blend");
     if (analysis.correlation != null && analysis.correlation < 0)
       add("correlation", +analysis.correlation.toFixed(3), 0, 0.3, "translation guard before any width increase (Tier1 blocks Tier4)");
+    // Labelled estimate/proxy proposals (keep-building-0810): existing
+    // web analysis only, no vocal detector / timbre model / lab claim.
+    if (typeof analysis.pinkScore === "number" && isFinite(analysis.pinkScore))
+      add("timbre-estimate", +analysis.pinkScore.toFixed(1), 70, 85,
+        "timbre estimate (proxy: pink score " + analysis.pinkScore.toFixed(0) +
+        ", slope " + (isFinite(analysis.pinkSlope) ? analysis.pinkSlope.toFixed(2) : "n/a") +
+        " dB/oct): corrective EQ toward pink corridor, capped +-4 dB");
+    if (typeof analysis.sibilanceRatio === "number" && isFinite(analysis.sibilanceRatio))
+      add("vocal-estimate", +analysis.sibilanceRatio.toFixed(3), 0.15, 0.12,
+        "vocal/sibilance estimate (proxy: >=4 kHz energy ratio " +
+        analysis.sibilanceRatio.toFixed(3) + ", no vocal detector): " +
+        (analysis.sibilanceRatio > 0.15 ? "de-ess candidate, range capped" : "no de-ess need indicated"));
+    if (typeof analysis.sideMidRatio === "number" && isFinite(analysis.sideMidRatio))
+      add("ms-image", +analysis.sideMidRatio.toFixed(3), 1, 0.5,
+        "M-S image estimate (proxy: side/mid " + analysis.sideMidRatio.toFixed(3) +
+        ", sub corr " + (isFinite(analysis.subCorrelation) ? analysis.subCorrelation.toFixed(3) : "n/a") +
+        "): mono-bass guard + guarded width, mono loss bound -3 dB");
+    if (typeof analysis.transientDensity === "number" && isFinite(analysis.transientDensity))
+      add("sidechain-estimate", +analysis.transientDensity.toFixed(1), 4, 2,
+        "sidechain-need estimate (proxy: " + analysis.transientDensity.toFixed(1) +
+        " transients/s, crest " + (isFinite(analysis.crestDb) ? analysis.crestDb.toFixed(1) : "n/a") +
+        " dB): " + (analysis.transientDensity > 4 ? "BPM duck candidate within duck budget" : "duck need low"));
     return { moves: moves, noSource: false };
   }
   /* Duck-budget arbitration: sidechain + dynamic-EQ sub duck share one
@@ -3464,13 +3638,24 @@
     if (an.lufs == null) { var sL = new Float64Array(L.length), sR = new Float64Array(R.length);
       for (var si = 0; si < L.length; si++) { sL[si] = sanitize(L[si]); sR[si] = sanitize(R[si]); }
       return { L: sL, R: sR, moves: [{ move: "no-source (silence/non-finite): empty chain, nothing invented, non-finite sanitised to 0" }], latencySamples: 0, noSource: true }; }
+    // Stage-0 -6 dB headroom first, down-only (keep-building-0810).
+    // Copies scaled; caller buffers never mutated. Loudness gain at
+    // the end is the makeup, ceiling enforcement stays last.
+    var hrStage0 = headroomStage0(an.truePeakDb);
+    var hL = Float64Array.from(L), hR = Float64Array.from(R);
+    if (hrStage0.deltaDb < 0) { var hrG = db2lin(hrStage0.deltaDb);
+      for (var hrI = 0; hrI < hL.length; hrI++) { hL[hrI] *= hrG; hR[hrI] *= hrG; } }
+    var hrMv = headroomMove(hrStage0,
+      "analysis truePeakDb estimate (sample-peak proxy, tpEstimated)", opts.seed);
+    moves.push({ stage: hrMv.stage, delta: hrMv.delta,
+      move: hrMv.stage + ": " + hrMv.reason, evidence: hrMv.evidence });
     var prop = assistantProposals(an, { targetLufs: preset.lufs });
     prop.moves.forEach(function (m) { moves.push({ move: "assistant: " + m.move, evidence: m }); });
     if (!(await tick(0.15))) return null;
     var punch = macros.punch == null ? 0.3 : macros.punch;
     var arb = arbitrateDuckWeb(9, (3 + 6 * punch) * strength, 6 * strength);
     moves.push({ move: "duck arbitration: sidechain " + arb.sidechainDepthDb.toFixed(2) + " dB + dynamic-EQ sub " + arb.dynEqRangeDb.toFixed(2) + " dB within 9 dB budget" + (arb.scaled ? " (scaled, no double-duck)" : "") });
-    var sc = await sidechainDuckProcessAsync(L, R, sr, stage(0.15, 0.3, { bpm: opts.bpm, depthDb: arb.sidechainDepthDb, division: "1/8" }));
+    var sc = await sidechainDuckProcessAsync(hL, hR, sr, stage(0.15, 0.3, { bpm: opts.bpm, depthDb: arb.sidechainDepthDb, division: "1/8" }));
     if (!sc) return null;
     latency += sc.latencySamples;
     moves.push({ move: "10-step BPM sidechain: bpm " + (sc.evidence.bpm ? sc.evidence.bpm.toFixed(1) : "unmeasured") + ", hits " + sc.evidence.onsets.length + ", max duck " + sc.evidence.maxDuckDb.toFixed(2) + " dB, release " + sc.evidence.releaseSamples + " samples" });
@@ -3480,7 +3665,7 @@
       { type: "bell", freq: 3200, Q: 1.2, thresholdDb: -20, ratio: 3, attackMs: 3, releaseMs: 90, rangeDb: -6 * strength, detect: "band" },
       { type: "bell", freq: 6500, Q: 1.4, thresholdDb: -22, ratio: 4, attackMs: 2, releaseMs: 70, rangeDb: -8 * strength, detect: "band" },
       { type: "highshelf", freq: 9000, Q: 0.7, gainDb: 2 * ((macros.air == null ? 0.3 : macros.air) - 0.3), thresholdDb: -18, ratio: 2, attackMs: 10, releaseMs: 150, rangeDb: -3 * strength, detect: "wide" }
-    ], sidechainL: L, sidechainR: R }));
+    ], sidechainL: hL, sidechainR: hR }));
     if (!deq) return null;
     latency += deq.latencySamples;
     moves.push({ move: "dynamic EQ + dynamic sidechain EQ: peak GR " + deq.evidence.map(function (e) { return e.freq + "Hz " + e.peakGrDb.toFixed(2) + "dB"; }).join(", ") });
@@ -3520,6 +3705,9 @@
     var tiers = evaluateTiers({ tpDb: ceil.tpDb, ceilingDb: preset.ceilingDb,
       dcDb: dcMean > 0 ? lin2db(dcMean) : -120,
       corr: after.correlation, monoLossDb: after.monoLossDb, pinkRmsDb: pinkRms });
+    evidenceMoves(an, after).forEach(function (m) {
+      moves.push({ stage: m.stage, delta: m.delta,
+        move: m.stage + ": " + m.reason, evidence: m.evidence }); });
     moves.push({ move: "tier gates: " + (tiers.failures.length ? tiers.failures.join("; ") : "all measured tiers pass") });
     if (!(await tick(1))) return null;
     return { L: outL, R: outR, moves: moves, latencySamples: latency,
@@ -3567,6 +3755,10 @@
     bandCorrelationAsync: bandCorrelationAsync, pinkComplianceAsync: pinkComplianceAsync,
     CPU_SHED_ORDER: CPU_SHED_ORDER, CPU_NEVER_SHED: CPU_NEVER_SHED,
     shellModePlan: shellModePlan, qaCertificationGate: qaCertificationGate,
-    aiDiffPlan: aiDiffPlan, chainNodePlan: chainNodePlan
+    aiDiffPlan: aiDiffPlan, chainNodePlan: chainNodePlan,
+    raisedCosineCurve: raisedCosineCurve, crossfadeBuffers: crossfadeBuffers,
+    gainSlewTauSec: gainSlewTauSec, applyGainSlewDb: applyGainSlewDb,
+    headroomStage0: headroomStage0, HEADROOM_TARGET_DB: HEADROOM_TARGET_DB,
+    evidenceMoves: evidenceMoves
   };
 });
