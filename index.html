@@ -157,9 +157,9 @@ a{color:var(--cyan)}
   <header class="hero">
     <div class="micro">QLEEBO OZONE · Web test surface · Native VST3 in build</div>
     <h1>All-in-One<br><span class="g">Automatic Dynamic Workstation</span></h1>
-    <p>One workstation, function 1–100, no splitting: <b>one upload · one analysis · one move log</b>. Upload a track once — PERFECT MIX + MASTER, AUTO and AUTO ORCHESTRATE all run on that same track, beside the DAW transport, mixer, piano/sequencer and plugin lab. Audio never leaves this tab; meters and analysis are computed from your audio in your browser, loudness/true-peak are labelled estimators, and static or uncalibrated items are labelled where they occur.</p>
+    <p>One workstation, function 1–100, no splitting: <b>one upload · one analysis · one move log</b>. Upload a track once — PERFECT MIX + MASTER, AUTO and AUTO ORCHESTRATE all run on that same track, beside the DAW transport, mixer, piano/sequencer and plugin lab. Audio never leaves this tab; meters and analysis are computed from your audio in your browser, loudness is BS.1770 gated (not certified), true-peak a labelled estimate, and static or uncalibrated items are labelled where they occur.</p>
     <div class="pills">
-      <span class="pill">native core <b>249/249 tests</b> (static report, not measured here)</span>
+      <span class="pill">native core <b>275/275 tests</b> (static report, not measured here)</span>
       <span class="pill">24-band skeleton EQ (static) · dynamic bank in native core</span>
       <span class="pill">pink-noise skeleton</span>
       <span class="pill">seeded · deterministic (same browser + settings)</span>
@@ -251,8 +251,8 @@ a{color:var(--cyan)}
         <th>#</th><th>Score ↓</th><th>LUFS*</th><th>True peak*</th><th>Crest</th><th>Mono loss</th><th>Harsh</th><th>Trim / Comp / Sat</th>
       </tr></thead><tbody></tbody></table>
     </div>
-    <p class="small mut">* Loudness is a K-weighted approximation and true peak an 8-phase Hann windowed-sinc estimate (radius 192, edge intervals max(zero-pad, reflect)) in this web preview —
-    labelled as such everywhere. The native core meters both to spec. Search renders the loudest 8 s excerpt (quick
+    <p class="small mut">* Loudness is BS.1770 gated (exact K-weighting coefficients at 48 kHz, derived at other rates; not a certified meter) and true peak an 8-phase Hann windowed-sinc estimate (radius 192, edge intervals max(zero-pad, reflect)) in this web preview —
+    labelled as such everywhere; below −70 LUFS an ungated fallback and under 400 ms a partial block are used (declared deviations). The native core uses the same exact BS.1770 coefficients. Search renders the loudest 8 s excerpt (quick
     analysis); the chosen settings then render the full track. Objective weights (heuristic, disclosed): loudness
     error²×3, true-peak excess²×36, crest loss beyond 1.5 dB²×1.2, mono loss beyond −3 dB²×1.5, harshness beyond
     1.5 dB²×1.4, correlation below 0.25²×30, corridor error²×2.2, low-side beyond 8%²×0.8.</p>
@@ -762,7 +762,7 @@ a{color:var(--cyan)}
     </div>
     <h3 style="margin-top:18px">Honest reds &amp; preview limits</h3>
     <ul class="tight">
-      <li>Web loudness = K-weighted <b>approximation</b>; true peak = 8-phase Hann windowed-sinc <b>estimate</b> (radius 192, DC-normalised, edge max(zero-pad, reflect) — conservative at abrupt edges, not a guarantee vs arbitrary reconstruction filters). Native core meters to spec.</li>
+      <li>Web loudness = BS.1770 gated, exact coefficients (48 kHz verbatim, other rates derived; not a certified meter); true peak = 8-phase Hann windowed-sinc <b>estimate</b> (radius 192, DC-normalised, edge max(zero-pad, reflect) — conservative at abrupt edges, not a guarantee vs arbitrary reconstruction filters). Native core uses the same exact coefficients.</li>
       <li>Realtime preview limiter is a compressor approximation; export uses the real lookahead envelope.</li>
       <li>Native: Eco-mode aliasing at max drive misses its gate (Studio is default); loudness metering not yet certified; no VST3 binary yet.</li>
       <li>“Perfect” = best candidate found on the loudest 8 s excerpt against the stated objective (weights disclosed above); ceiling/master are not searched. Your ears, loudness-matched A/B, give the final verdict.</li>
@@ -922,21 +922,9 @@ function analyze(L,R,sr,quick){
   // DC-normalised, edge max(zero-pad, reflect); cubic/radius-32 estimators
   // removed — they under-read hot noise vs a radius-256 estimator)
   let tp=Q.truePeakLin([L,R]);
-  // K-weighted loudness approximation (BS.1770 shelf + HP, ungated + simple gate)
-  const shelf=biquadCoeffs("highshelf",1681.97,0.7071,3.999,sr);
-  const hp=biquadCoeffs("highpass",38.135,0.5,0,sr);
-  const kL=runBiquad(runBiquad(L,shelf),hp), kR=runBiquad(runBiquad(R,shelf),hp);
-  const block=Math.floor(sr*0.4); let blocks=[];
-  for(let s=0;s+block<=n;s+=Math.floor(block/4)){
-    let e=0;for(let i=s;i<s+block;i++)e+=kL[i]*kL[i]+kR[i]*kR[i];
-    blocks.push(e/block);
-  }
-  if(!blocks.length)blocks=[rms*rms*2];
-  const ungated=blocks.reduce((a,b)=>a+b,0)/blocks.length;
-  const gate=ungated*Math.pow(10,-1); // -10 LU relative gate
-  const gated=blocks.filter(b=>b>gate);
-  const meanE=gated.length?gated.reduce((a,b)=>a+b,0)/gated.length:ungated;
-  const lufs=(hasSignal&&meanE>0)?-0.691+10*Math.log10(meanE):null;
+  // BS.1770 gated loudness, exact coefficients (contract 3.13; 48 kHz
+  // verbatim, other rates derived) via qleebo-dsp.js — one path, no fork.
+  const lufs=hasSignal?Q.lufsIntegrated(L,R,sr):null;
   // noise floor: quietest decile of 100ms windows
   const wlen=Math.floor(sr*0.1), wins=[];
   for(let s=0;s+wlen<=n;s+=wlen){let e=0;for(let i=s;i<s+wlen;i+=4)e+=L[i]*L[i]+R[i]*R[i];wins.push(Math.sqrt(e/(wlen/2)))}
@@ -1473,7 +1461,7 @@ function metricHTML(a){
     return names.map(k=>`<div class="metric"><div class="k">${k}</div><div class="v">— <span class="u">no signal</span></div></div>`).join("");
   }
   const items=[
-    ["Loudness LUFS*",fmt(a.lufs,1),"approx",cls(a.lufs,Math.abs(a.lufs-(+$("targetSel").value))<1.5,Math.abs(a.lufs-(+$("targetSel").value))<3.5)],
+    ["Loudness LUFS*",fmt(a.lufs,1),"BS.1770",cls(a.lufs,Math.abs(a.lufs-(+$("targetSel").value))<1.5,Math.abs(a.lufs-(+$("targetSel").value))<3.5)],
     ["True peak*",fmt(a.truePeakDb,2),"dBTP est.",cls(a.truePeakDb,a.truePeakDb<=params.ceiling+0.05,a.truePeakDb<=0)],
     ["Sample peak",fmt(a.peakDb,2),"dBFS",""],
     ["Crest factor",fmt(a.crestDb,1),"dB",cls(a.crestDb,a.crestDb>=7,a.crestDb>=5)],
@@ -1866,7 +1854,7 @@ async function perfectMaster(){
       corridorErrDb:best.a.corridorErr==null?null:+best.a.corridorErr.toFixed(2),
       corr:best.a.corr==null?null:+best.a.corr.toFixed(3)},
     allScores:results.map(r=>({i:r.i,label:r.p.label,score:+r.score.toFixed(3)})),
-    note:"Best candidate on loudest 8s excerpt under disclosed objective; ceiling/master not searched. Deterministic for same seed + audio + starting settings + same browser WebAudio implementation. LUFS/TP are web-preview approximations."};
+    note:"Best candidate on loudest 8s excerpt under disclosed objective; ceiling/master not searched. Deterministic for same seed + audio + starting settings + same browser WebAudio implementation. LUFS is BS.1770 gated (exact 48 kHz coefficients, not certified); TP is a web-preview estimate."};
   // candidate table
   $("candWrap").style.display="";
   $("candTable").querySelector("tbody").innerHTML=results.map(r=>`
