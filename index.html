@@ -69,6 +69,20 @@ canvas{display:block;width:100%;border-radius:14px;background:rgba(3,8,20,.75);b
 #wave{height:132px;cursor:pointer;touch-action:manipulation}
 #spectrum{height:150px}
 #eqviz{height:230px}
+#eqStrip24{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;margin-top:10px}
+.eqnode{border:1px solid var(--line);border-radius:8px;padding:4px 2px;background:rgba(4,12,28,.6);text-align:center;min-width:0}
+.eqnode .f{font-size:9px;color:var(--mut);display:block;white-space:nowrap;overflow:hidden}
+.eqnode .g{font-family:var(--mono);font-size:10px;display:block}
+.eqnode .d{font-family:var(--mono);font-size:9px;color:var(--mut);display:block}
+.eqnode .gr{font-family:var(--mono);font-size:9px;color:var(--amber,#fbbf24);display:block}
+.eqnode .bar{height:34px;position:relative;margin:3px 2px;background:rgba(255,255,255,.05);border-radius:4px}
+.eqnode .bar i{position:absolute;left:20%;right:20%;border-radius:3px;background:var(--green)}
+.eqnode .bar u{position:absolute;left:0;right:0;top:50%;height:1px;background:rgba(255,255,255,.25)}
+@media(max-width:760px){#eqStrip24{grid-template-columns:repeat(12,minmax(0,1fr))}}
+#corrGroups{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:10px}
+.corrgrp{border:1px solid var(--line);border-radius:12px;padding:8px;background:rgba(4,12,28,.6)}
+.corrgrp b{font-size:12px}.corrgrp .v{font-family:var(--mono);font-size:17px;display:block;margin-top:2px}
+.corrgrp span{font-size:11px;color:var(--mut)}
 .transport{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
 .playbtn{width:58px;height:58px;border-radius:50%;border:0;font-size:22px;color:#04121f;background:linear-gradient(135deg,var(--cyan),var(--green));box-shadow:0 8px 28px rgba(52,211,153,.4);flex:none}
 .time{font-family:var(--mono);font-size:14px;color:#bfe9ff}
@@ -172,13 +186,13 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
 <div class="wrap">
 <div class="wrap">
 
-  <div id="newBanner" role="status"><b>NEW 2026-12-16:</b> AUTO MIX + MASTER and AUTO ORCHESTRATE now run chunked async with visible progress + cancel (chunked, progress + cancel), exact BS.1770 loudness, dynamic EQ + sidechain + mastering comp + FDN space in ORCHESTRATE. If buttons look stale, hard-refresh (Ctrl+F5) — Pages cache is ~10 min.</div>
+  <div id="newBanner" role="status"><b>NEW 2026-12-16:</b> AUTO MIX + MASTER and AUTO ORCHESTRATE now run chunked async with visible progress + cancel (chunked, progress + cancel), exact BS.1770 loudness, dynamic EQ + sidechain + mastering comp + FDN space in ORCHESTRATE. In the AUTO card below: FFT 2048/4096 selector with real bin/latency labels, reference-track slot with amount + visible proposals now merged into the AUTO render (quality-gate revert, slot-absent bit-identical), spectral repair + noise gate + de-reverb AUTO stage (quality-gated only-improving, noise-add off by default) with a visible stage checklist, a per-band sidechain dynamic EQ panel (external stem or honest no-sidechain), a visible 24-band node/GR strip under the spectrum (section 04; GR only from measured dynamic runs, static gain never relabelled GR), measured kick/bass/mids/highs correlation, sidechain (Punch) + FDN (Space) lines in the AUTO stage checklist, a PERFECT candidate winner/reasons checklist (only-improving; no winner = identity, nothing applied), and a timbre readout at the selected FFT size (pink corridor ±3 dB, 4000 log-band geometry). If buttons look stale, hard-refresh (Ctrl+F5) — Pages cache is ~10 min.</div>
   <header class="hero">
     <div class="micro">QLEEBO OZONE · Web test surface · Native VST3 in build</div>
     <h1>All-in-One<br><span class="g">Automatic Dynamic Workstation</span></h1>
     <p>One workstation, function 1–100, no splitting: <b>one upload · one analysis · one move log</b>. Upload a track once — PERFECT MIX + MASTER, AUTO and AUTO ORCHESTRATE all run on that same track, beside the DAW transport, mixer, piano/sequencer and plugin lab. Audio never leaves this tab; meters and analysis are computed from your audio in your browser, loudness is BS.1770 gated (not certified), true-peak a labelled estimate, and static or uncalibrated items are labelled where they occur.</p>
     <div class="pills">
-      <span class="pill">native core <b>275/275 tests</b> (static report, not measured here)</span>
+      <span class="pill">native core <b>276/276 tests</b> (static report, not measured here)</span>
       <span class="pill">24-band skeleton EQ (static) · dynamic bank in native core</span>
       <span class="pill">pink-noise skeleton</span>
       <span class="pill">seeded · deterministic (same browser + settings)</span>
@@ -275,7 +289,7 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
     <p class="small mut">Analyses the track, then runs a <b>seeded candidate search</b> on the loudest 8 s excerpt:
     every candidate is really rendered offline and quick-measured. The objective penalises loudness error, true-peak
     excess, crest loss, mono fold-down loss, harshness, correlation, spectral-corridor deviation and low-side energy.
-    Estimated time: about 3–7 s per candidate on a desktop (15 candidates ≈ 45–100 s; fewer candidates = faster, 9 is the quick option). A final loudness correction pass re-renders once if the winner misses the target by more than 0.3 LU. Candidate 0 is your current settings, so the winner can never be worse than where you started <em>on that excerpt
+    Estimated time: about 3–7 s per candidate on a desktop (15 candidates ≈ 45–100 s; fewer candidates = faster, 9 is the quick option). A final loudness correction pass re-renders once if the winner misses the target by more than 0.3 LU. Candidate 0 is your current settings and the only-improving judge (checklist below) applies a winner only if it beats candidate 0 by &gt; 0.02 with guards passing — no winner = identity, settings unchanged — so the winner can never be worse than where you started <em>on that excerpt
     under that objective</em> — not a guarantee for the full track or your ears. Ceiling and master are not searched
     (ceiling stays as set, master is monitor-only). Same seed + same audio + same starting settings + same browser
     WebAudio implementation = same decision; compressor/waveshaper ballistics are browser-defined.</p>
@@ -295,6 +309,7 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
     <button class="perfect" id="perfectBtn" type="button">✦ PERFECT MIX + MASTER<small>Analyse · seeded search · best candidate under stated objective</small></button>
     <div class="progress" id="prog"><i></i></div>
     <div class="status" id="perfectStatus"></div>
+    <div id="perfectChecklist" role="status" aria-label="PERFECT candidate checklist" style="font-size:12px;white-space:pre-wrap;border:1px solid var(--line,#444);border-radius:8px;padding:8px;margin:8px 0">PERFECT candidate checklist — not run yet. Only-improving law: a candidate wins only if its score beats candidate 0 (current settings) by &gt; 0.02 with true-peak/mono/correlation guards passing. No winner = identity: current settings unchanged, nothing applied.</div>
     <div class="tblwrap" id="candWrap" style="display:none">
       <table class="resp" id="candTable"><thead><tr>
         <th>#</th><th>Score ↓</th><th>LUFS*</th><th>True peak*</th><th>Crest</th><th>Mono loss</th><th>Harsh</th><th>Trim / Comp / Sat</th>
@@ -331,8 +346,11 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
     The green line is the correction from a Gauss-Seidel solver against a <b>Gaussian band-overlap model</b>
     (σ=1.6 bands, target −0.75×deviation clamped ±6 dB, gains clamped ±7 dB) — an approximation of, not the exact
     summed Q2.2 biquad response — applied live in the chain scaled by the skeleton EQ amount control. This web EQ is <b>static</b> —
-    the per-band dynamic bank with real gain-reduction metering lives in the native core;
-    no GR ticks are drawn here because no dynamic gain exists in this chain to measure.</p>
+    the per-band dynamic bank with real gain-reduction metering lives in the native core.
+    The node strip below shows each band's applied static gain from this same EQ state;
+    static gain is not GR and is never labelled GR — a GR value appears on a node only
+    after a measured dynamic run (sidechain panel or AUTO ORCHESTRATE dynamic EQ),
+    with its source named.</p>
     <canvas id="eqviz" aria-label="24 band spectrum deviation and correction"></canvas>
     <div class="legend">
       <span><i style="background:var(--cyan)"></i>measured deviation (mid only)</span>
@@ -341,6 +359,19 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
       <span>static correction only — dynamic GR metering is native-core</span>
     </div>
     <div class="readout" id="eqRead" style="margin-top:10px">—</div>
+    <h3 style="margin-top:16px">24-band node / GR strip</h3>
+    <p class="small mut">One node per skeleton band, from the existing EQ state above: centre frequency,
+    applied gain (solved correction × skeleton amount), measured deviation, and GR.
+    GR is measured only — run the sidechain dynamic EQ panel or AUTO ORCHESTRATE and the
+    measured peak GR lands on the nearest node(s) with its source; until then GR reads “—”.</p>
+    <div id="eqStrip24" aria-label="24 band EQ node and gain reduction strip"></div>
+    <p class="readout" id="eqStripRead" role="status" style="margin-top:8px">strip: not analysed yet</p>
+    <h3 style="margin-top:16px">Correlation — kick / bass / mids / highs</h3>
+    <p class="small mut">Measured L/R cross-spectrum correlation + mono fold-down loss per group
+    (kick 30–90 Hz, bass 90–250 Hz, mids 250 Hz–4 kHz, highs 4–16 kHz) on the loudest 8 s
+    excerpt of the source at analysis time. Analysis bands, not stem separation; “—” = no
+    measurable energy in that group, never an invented number.</p>
+    <div id="corrGroups" aria-label="Kick bass mids highs correlation readout"></div>
   </section>
 
   <!-- CONTROLS -->
@@ -669,6 +700,18 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
         re-processed one. A failed run clears the previous result and disables both.</p>
         <p id="autoStatus" class="note">No AUTO output yet.</p>
         <p id="autoRead" style="font-variant-numeric:tabular-nums">not run yet — no AUTO output to audition or export</p>
+        <div id="autoStageChecklist" role="status" aria-label="AUTO stage checklist" style="font-size:12px;white-space:pre-wrap;border:1px solid var(--line,#444);border-radius:8px;padding:8px;margin:8px 0">AUTO stage checklist — not run yet:
+[ ] [0] -6 dB headroom first (down-only)
+[ ] [1] spectral repair + noise gate + de-reverb tail (quality-gated only-improving)
+[ ] [3] reference-track shape merge (amount, quality-gate revert; absent = bit-identical)
+[ ] [2-6] phase/mono, EQ, dynamics, width/space
+[ ] [5] sidechain duck + dynamic sidechain EQ (Punch macro → duck depth, 9 dB shared budget) — AUTO ORCHESTRATE
+[ ] [6] FDN space (Space macro → wet, RT60 1.8 s, mono-safe width) — AUTO ORCHESTRATE
+[ ] [7] loudness target
+[ ] [7] true-peak ceiling last (sole owner)
+[off] noise-add (only-improving, off by default)</div>
+        <label class="note"><input type="checkbox" id="spectralRepairToggle" checked> Spectral repair + noise gate + de-reverb in AUTO (quality-gated; clean material bit-identical)</label><br>
+        <label class="note"><input type="checkbox" id="noiseAddToggle"> Noise-add (off by default; accepted only on measured improvement)</label>
         <div id="autoMoves" style="font-size:12px;white-space:pre-wrap"></div>
         <hr>
         <p class="note"><b>NEW unified AUTO orchestration</b> (clean-room, generic names): assistant proposals from measured analysis → arbitrated 10-step BPM sidechain + dynamic EQ / dynamic sidechain EQ (shared 9 dB duck budget, no double-duck) → dual-release mastering compressor → modulated FDN space → loudness → ceiling last. Chunked async with progress + cancel (every stage sliced, page stays responsive), every decision in the move log, errors to Error Log. Runs on your uploaded track (loudest 30 s excerpt) or the synthetic demo until you upload; same audition/export as above. Approximations labelled in move log (one-pole sub split; compressor has no internal ceiling, ceiling stage owns limiting).</p>
@@ -677,6 +720,88 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
         <div class="progwrap" id="autoOrchProgWrap"><div class="progbar"><i id="autoOrchProgBar"></i></div></div>
         <p id="autoOrchStatus" class="note">Orchestration not run yet.</p>
         </div>
+    </div>
+
+    <div class="lab" style="margin-top:12px" id="integration1025">
+      <div class="ctl"><label>FFT size — spectral mask / repair path</label>
+        <select id="fftSizeSel" style="width:100%">
+          <option value="2048" selected>FFT 2048</option>
+          <option value="4096">FFT 4096</option>
+        </select>
+        <p class="note" id="fftSizeRead" role="status">—</p>
+        <button id="fftMaskBtn" class="small" type="button">Run unity-mask round-trip at selected FFT (measured null)</button>
+        <button id="timbreBtn" class="small" type="button">Measure timbre at selected FFT (pink corridor)</button>
+        <p class="note" id="timbreRead" role="status">Timbre readout not measured yet — press Measure timbre. It uses the FFT size selected above on the loudest 8 s excerpt: third-octave band deviation vs the pink corridor (±3 dB skeleton, not a law), slope, centroid, and honest 4000 log-band geometry (20 Hz–20 kHz addressing grid; only bands at least one bin wide are effective).</p>
+        <p class="note">Selector drives the spectral-mask path in qleebo-dsp.js (applySpectralMask) and its declared latency. Live spectrum analysers keep their own labelled sizes; analyser size is not audio-path latency. 2048 = lower latency, 4096 = finer bins.</p></div>
+      <div class="ctl"><label>Reference track slot</label>
+        <input type="file" id="refIn" accept="audio/*,.wav,.mp3,.flac,.m4a,.ogg">
+        <label>Reference amount <output id="o-refAmount">50%</output></label>
+        <input type="range" id="refAmount" min="0" max="100" step="1" value="50">
+        <button id="refRunBtn" class="small" type="button">Analyse reference + show proposals</button>
+        <p class="note" id="refRead" role="status">No reference loaded — AUTO runs without a reference target, nothing invented.</p>
+        <pre class="log" id="refProposals">— no reference proposals yet —</pre>
+        <p class="note">Proposals come from referenceMatchProposal via referenceProposalScaled (bounded: 50% of band difference, boost cap +2 dB, cut cap −3 dB, × amount). These proposals are merged into the AUTO render (AUTO MIX + MASTER and AUTO ORCHESTRATE) at the amount above: loudness-neutralised shape EQ, quality-gate revert to bit-identical if measured shape distance does not improve, ceiling re-enforced last. No reference loaded or amount 0 = AUTO bit-identical to slot-absent. Analyse first, then run AUTO.</p></div>
+      <div class="ctl"><label>External sidechain stem (kick/bass/vocal…)</label>
+        <input type="file" id="scStemIn" accept="audio/*,.wav,.mp3,.flac,.m4a,.ogg">
+        <p class="note" id="scStemRead" role="status">no sidechain stem loaded — external bands will show “no sidechain” and duck exactly 0 dB (never silently internal).</p>
+        <button id="scRunBtn" class="primary" type="button" style="width:100%">▶ Run sidechain dynamic EQ (first 8 s, chunked)</button>
+        <button id="scAuditionBtn" class="small" type="button" disabled>Audition result (monitor only)</button>
+        <button id="scCancelBtn" class="small" type="button" disabled>Cancel</button>
+        <p class="note" id="scRead" role="status">Not run yet. Latency 0 samples. Solo/SC-listen are monitor-only and excluded from export.</p></div>
+    </div>
+    <div class="lab" style="margin-top:12px" id="scDynPanel" aria-label="Sidechain dynamic EQ panel">
+<div class="ctl sc-band" data-band="0"><label>Band 1 · 60 Hz dynamic EQ</label>
+        <label>Source <select class="sc-source" data-band="0" style="width:100%">
+          <option value="off">Off</option><option value="internal" selected>Internal</option>
+          <option value="external">External stem</option></select></label>
+        <label>Threshold dB <input type="number" class="sc-thr" data-band="0" min="-60" max="0" step="1" value="-24"></label>
+        <label>Ratio <input type="number" class="sc-ratio" data-band="0" min="1" max="100" step="0.5" value="4"></label>
+        <label>Attack ms <input type="number" class="sc-attack" data-band="0" min="0.1" max="250" step="0.5" value="5"></label>
+        <label>Release ms <input type="number" class="sc-release" data-band="0" min="5" max="2000" step="5" value="120"></label>
+        <label>Range dB <input type="number" class="sc-range" data-band="0" min="-24" max="24" step="1" value="-12"></label>
+        <div class="row"><button class="small sc-solo" data-band="0" type="button" aria-pressed="false">Solo band</button>
+        <button class="small sc-listen" data-band="0" type="button" aria-pressed="false">SC listen</button></div>
+        <div class="meterbar" aria-label="Duck meter band 1"><div class="meterfill sc-duckbar" data-band="0" style="width:0%"></div></div>
+        <p class="note sc-duck" data-band="0">duck — (not run yet)</p></div>
+<div class="ctl sc-band" data-band="1"><label>Band 2 · 250 Hz dynamic EQ</label>
+        <label>Source <select class="sc-source" data-band="1" style="width:100%">
+          <option value="off">Off</option><option value="internal" selected>Internal</option>
+          <option value="external">External stem</option></select></label>
+        <label>Threshold dB <input type="number" class="sc-thr" data-band="1" min="-60" max="0" step="1" value="-20"></label>
+        <label>Ratio <input type="number" class="sc-ratio" data-band="1" min="1" max="100" step="0.5" value="3"></label>
+        <label>Attack ms <input type="number" class="sc-attack" data-band="1" min="0.1" max="250" step="0.5" value="10"></label>
+        <label>Release ms <input type="number" class="sc-release" data-band="1" min="5" max="2000" step="5" value="150"></label>
+        <label>Range dB <input type="number" class="sc-range" data-band="1" min="-24" max="24" step="1" value="-8"></label>
+        <div class="row"><button class="small sc-solo" data-band="1" type="button" aria-pressed="false">Solo band</button>
+        <button class="small sc-listen" data-band="1" type="button" aria-pressed="false">SC listen</button></div>
+        <div class="meterbar" aria-label="Duck meter band 2"><div class="meterfill sc-duckbar" data-band="1" style="width:0%"></div></div>
+        <p class="note sc-duck" data-band="1">duck — (not run yet)</p></div>
+<div class="ctl sc-band" data-band="2"><label>Band 3 · 1000 Hz dynamic EQ</label>
+        <label>Source <select class="sc-source" data-band="2" style="width:100%">
+          <option value="off">Off</option><option value="internal" selected>Internal</option>
+          <option value="external">External stem</option></select></label>
+        <label>Threshold dB <input type="number" class="sc-thr" data-band="2" min="-60" max="0" step="1" value="-18"></label>
+        <label>Ratio <input type="number" class="sc-ratio" data-band="2" min="1" max="100" step="0.5" value="3"></label>
+        <label>Attack ms <input type="number" class="sc-attack" data-band="2" min="0.1" max="250" step="0.5" value="5"></label>
+        <label>Release ms <input type="number" class="sc-release" data-band="2" min="5" max="2000" step="5" value="120"></label>
+        <label>Range dB <input type="number" class="sc-range" data-band="2" min="-24" max="24" step="1" value="-8"></label>
+        <div class="row"><button class="small sc-solo" data-band="2" type="button" aria-pressed="false">Solo band</button>
+        <button class="small sc-listen" data-band="2" type="button" aria-pressed="false">SC listen</button></div>
+        <div class="meterbar" aria-label="Duck meter band 3"><div class="meterfill sc-duckbar" data-band="2" style="width:0%"></div></div>
+        <p class="note sc-duck" data-band="2">duck — (not run yet)</p></div>
+<div class="ctl sc-band" data-band="3"><label>Band 4 · 6000 Hz dynamic EQ</label>
+        <label>Source <select class="sc-source" data-band="3" style="width:100%">
+          <option value="off">Off</option><option value="internal" selected>Internal</option>
+          <option value="external">External stem</option></select></label>
+        <label>Threshold dB <input type="number" class="sc-thr" data-band="3" min="-60" max="0" step="1" value="-18"></label>
+        <label>Ratio <input type="number" class="sc-ratio" data-band="3" min="1" max="100" step="0.5" value="2"></label>
+        <label>Attack ms <input type="number" class="sc-attack" data-band="3" min="0.1" max="250" step="0.5" value="2"></label>
+        <label>Release ms <input type="number" class="sc-release" data-band="3" min="5" max="2000" step="5" value="80"></label>
+        <label>Range dB <input type="number" class="sc-range" data-band="3" min="-24" max="24" step="1" value="-6"></label>
+        <div class="row"><button class="small sc-solo" data-band="3" type="button" aria-pressed="false">Solo band</button>
+        <button class="small sc-listen" data-band="3" type="button" aria-pressed="false">SC listen</button></div>
+        <div class="meterbar" aria-label="Duck meter band 4"><div class="meterfill sc-duckbar" data-band="3" style="width:0%"></div></div>
+        <p class="note sc-duck" data-band="3">duck — (not run yet)</p></div>
     </div>
   </section>
 
@@ -750,7 +875,7 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
     <h2>Where the native plugin stands</h2>
     <p class="small mut">This page is the live test surface. The real product — a clean-room native Windows VST3 for
     FL Studio — is built in verified hourly cycles, 24/7 until <b>22 Dec 2026, 04:48 CET</b>.
-    Verified state as of <b>2026-12-15</b>: test suite now <b>249 passed, 0 failed</b> (native auto-proposal engine, Phase 21).</p>
+    Verified state as of <b>2026-12-16</b>: native test suite <b>276 passed, 0 failed</b> (tests/test_main.cpp, sections 1–37 + registry pins; host-adapter registry <b>352 params</b>).</p>
     <div class="steps">
       <div class="step"><div class="n">PHASE 1 · CORE CHAIN</div><h4>Mastering core <span class="tag">✓ 24/24</span></h4>
         <p>Trim, mono-maker, EQ, glue, ADAA tanh saturation, true-peak limiter. Ceiling never exceeded on adversarial
@@ -812,7 +937,8 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
         (re-enable on silence: no stale tail); deterministic and block-size invariant; reverb-on core CPU
         7.1% of one core on the build VM. This web preview has no reverb control or node — the native FDN is not run here.</p></div>
       <div class="step"><div class="n">PHASES 11–21 · 2026-12-15/16</div><h4>Vocal/FDN/gen-IR/measure24/auto-proposal wired <span class="tag">✓ 249/249</span></h4><p>Vocal cleaner, FDN + generated-IR reverb, phase correction with click-free live changes, sample generation, host-adapter registry (314 params), measure24 analyser + skeleton fit and the native auto-proposal engine all landed verified in the native core.</p></div>
-      <div class="step"><div class="n">NEXT SLICE</div><h4>iPlug2 VST3 wrapper <span class="tag next">queued</span></h4><p>Vendor the iPlug2 shell on the host adapter, Glossy Glow UI, highest-quality WAV/FLAC import/export, AI agent sync, hardening.</p></div>
+      <div class="step"><div class="n">2026-12-16 · REGISTRY + SHELL</div><h4>TP/SC gates, sidechain host bands, shell binding <span class="tag">✓ 276/276</span></h4><p>Host-adapter registry now 352 params (18 core + 58 module incl. true-peak/sidechain gates + 24 bands x 10 + 4 sidechain bands x 9), state chunk 4,248 bytes, defaults exact; iPlug2 shell source built and oracle-proven on Linux against an API stub — iPlug2 not yet vendored, no Windows VST3 binary yet.</p></div>
+      <div class="step"><div class="n">NEXT SLICE</div><h4>Vendor iPlug2 + Windows VST3 build <span class="tag next">queued</span></h4><p>Vendor the pinned iPlug2 tree, Glossy Glow UI, MSVC build, Steinberg validator + pluginval + FL Studio matrix before any binary claim.</p></div>
     </div>
     <h3 style="margin-top:18px">Honest reds &amp; preview limits</h3>
     <ul class="tight">
@@ -902,6 +1028,8 @@ let analysis=null;        // source analysis
 let processedAnalysis=null;
 let eqCorrection=new Array(24).fill(0);
 let eqDeviation=new Array(24).fill(0);
+let corrGroupState=null; // measured kick/bass/mids/highs (hour-1045)
+window.__qleeboDynGr=[]; // measured dynamic GR evidence for strip
 let decision=null;
 let faultEntries=[]; let faultSeq=0; let lastHash="00000000";
 let abMatchDb=0;
@@ -1306,14 +1434,22 @@ function buildChain(ctx,p,offline){
   comp.threshold.value=p.compThr; comp.ratio.value=p.compRatio;
   comp.attack.value=p.compAtk/1000; comp.release.value=p.compRel/1000; comp.knee.value=6;
   node.connect(comp);
-  const sat=ctx.createWaveShaper(); sat.curve=satCurve(p.sat); sat.oversample="4x";
-  comp.connect(sat);
-  let tail=sat, limiter=null;
+  // Live: parallel-shaper pair, curve changes crossfade 20 ms
+  // raised-cosine (zero-click-1015). Offline render: single shaper,
+  // curve fixed for the whole render, so no splice exists to fade
+  // and export maths/CPU are unchanged; setCurve is never called.
+  let sat;
+  if(offline){
+    const node=ctx.createWaveShaper(); node.curve=satCurve(p.sat); node.oversample="4x";
+    sat={input:node,output:node,setCurve:(curve)=>{node.curve=curve;}};
+  }else sat=makeParallelShaper(ctx,satCurve(p.sat),p.sat);
+  comp.connect(sat.input);
+  let tail=sat.output, limiter=null;
   if(!offline){
     limiter=ctx.createDynamicsCompressor();
     limiter.threshold.value=p.ceiling; limiter.ratio.value=20; limiter.knee.value=0;
     limiter.attack.value=0.001; limiter.release.value=0.12;
-    sat.connect(limiter); tail=limiter;
+    sat.output.connect(limiter); tail=limiter;
   }
   const output=ctx.createGain();
   tail.connect(output);
@@ -1337,7 +1473,55 @@ function rampGain20(param,to,t){
   _rampState.set(param,{from:from,to:to,start:t});
 }
 window.rampGain20=rampGain20;
-let _satCurveKey=null; // WaveShaper curve swaps only on real change
+/* Parallel-shaper crossfade (zero-click-1015, closes the 0810 red
+   "shaper curve change still instant swap"): two 4x WaveShapers in
+   parallel, gains 1/0. setCurve loads the new curve into the idle
+   shaper (gain exactly 0, inaudible) then crossfades both gains
+   over 20 ms raised-cosine; weights sum to 1 throughout. Rapid
+   changes (slider drag) coalesce: only the latest pending curve is
+   applied once the in-flight fade completes, so a curve is never
+   swapped on a partially-audible path. While the context is not
+   running nothing is heard, so the swap applies instantly to the
+   active shaper and gains reset. Extra cost: one idle 4x shaper
+   per stage, declared. Sample-domain model + oracle:
+   Q.crossfadeShaperSignal in qleebo-dsp.js. */
+function makeParallelShaper(ctx,curve,key){
+  const input=ctx.createGain(), output=ctx.createGain();
+  const mk=()=>{const s=ctx.createWaveShaper(); s.curve=curve; s.oversample="4x";
+    const g=ctx.createGain(); input.connect(s); s.connect(g); g.connect(output);
+    return {s:s,g:g};};
+  const A=mk(), B=mk();
+  A.g.gain.value=1; B.g.gain.value=0;
+  let active=A, curKey=key, fadeEnd=0, pending=null, timer=null;
+  function setCurve(newCurve,newKey){
+    if(newKey!==undefined&&newKey===curKey&&!pending)return false;
+    curKey=newKey;
+    if(ctx.state&&ctx.state!=="running"){
+      if(timer){clearTimeout(timer); timer=null;} pending=null;
+      active.s.curve=newCurve;
+      [A,B].forEach(p=>{try{p.g.gain.cancelScheduledValues(ctx.currentTime);}catch(e){}
+        p.g.gain.value=(p===active)?1:0; _rampState.delete(p.g.gain);});
+      fadeEnd=0; return true;
+    }
+    const t=ctx.currentTime;
+    if(t<fadeEnd){ // coalesce: latest wins, applied after this fade
+      pending={curve:newCurve,key:newKey};
+      if(!timer)timer=setTimeout(()=>{timer=null;
+        if(pending){const p=pending; pending=null; curKey=undefined; setCurve(p.curve,p.key);}},
+        Math.max(1,(fadeEnd-t)*1000+2));
+      return true;
+    }
+    const idle=(active===A)?B:A;
+    idle.s.curve=newCurve; // idle gain is exactly 0: swap inaudible
+    rampGain20(idle.g.gain,1,t);
+    rampGain20(active.g.gain,0,t);
+    active=idle; fadeEnd=t+0.02;
+    return true;
+  }
+  return {input:input,output:output,setCurve:setCurve};
+}
+window.makeParallelShaper=makeParallelShaper;
+let _satCurveKey=null; // outer dedupe; stage also dedupes/coalesces
 function applyLive(){
   if(!live||!live.chain)return;
   const c=live.chain,t=AC.currentTime;
@@ -1349,13 +1533,30 @@ function applyLive(){
   c.dynBands.forEach((b,i)=>set(b.gain,eqCorrection[i]*params.dynEq/100));
   set(c.comp.threshold,params.compThr); set(c.comp.ratio,params.compRatio);
   set(c.comp.attack,params.compAtk/1000); set(c.comp.release,params.compRel/1000);
-  if(_satCurveKey!==params.sat){_satCurveKey=params.sat;c.sat.curve=satCurve(params.sat);}
+  if(_satCurveKey!==params.sat){_satCurveKey=params.sat;c.sat.setCurve(satCurve(params.sat),params.sat);}
   if(c.limiter)set(c.limiter.threshold,params.ceiling);
   if(live.master)set(live.master.gain,params.master/100);
   if(live.bypassGain&&monitorMode==="bypass")set(live.bypassGain.gain,db2lin(abMatchDb));
 }
+/* Transport fades (zero-click-1015, closes the 0810 red "source
+   start/stop/seek not faded"): every source plays through its own
+   fade gain. Start/seek-in ramps 0->1, stop/seek-out ramps ->0 and
+   the source stops 25 ms later; seek overlaps both (weights sum to
+   1). Pause captures the offset before the fade, so resume replays
+   the faded 20 ms tail faded-in: no audio is skipped, declared.
+   Non-running context: nothing is heard, stop instantly. Model +
+   oracle: Q.transportFadeSignal. Offline render never fades. */
 function stopSource(){
-  if(live&&live.src){try{live.src.onended=null;live.src.stop()}catch(e){} live.src=null}
+  if(live&&live.src){
+    const src=live.src; live.src=null;
+    try{src.onended=null;}catch(e){}
+    if(AC&&AC.state==="running"&&src._fadeGain){
+      const t=AC.currentTime;
+      rampGain20(src._fadeGain.gain,0,t);
+      try{src.stop(t + 0.025);}catch(e){}
+      src.onended=()=>{try{src._fadeGain.disconnect();}catch(e){}};
+    }else{try{src.stop();}catch(e){}}
+  }
 }
 function startPlayback(offset){
   ensureCtx(); stopSource();
@@ -1381,15 +1582,24 @@ function startPlayback(offset){
   const src=ctx.createBufferSource();
   src.buffer=bufferFrom(ctx,source.L,source.R,source.sr);
   src.loop=loopOn;
-  src.connect(live.chain.input);
-  src.connect(live.bypassGain);
-  src.connect(live.invert);
+  const srcFade=ctx.createGain(); srcFade.gain.value=0; // transport fade-in
+  src._fadeGain=srcFade;
+  src.connect(srcFade);
+  srcFade.connect(live.chain.input);
+  srcFade.connect(live.bypassGain);
+  srcFade.connect(live.invert);
   src.onended=()=>{ if(playing&&!loopOn){playing=false;playOffset=0;$("wsPlayBtn").textContent="▶";resetLiveMeters();drawWave()} };
   // Start the source first, then schedule the identical de-harsh curve
   // export uses, aligned to the same t0: a scheduling failure (caught in
   // rescheduleDeharshLive, console only) must never abort playback.
   const t0=ctx.currentTime, startOff=deharshNormOffset(offset,source.dur);
   src.start(t0,startOff);
+  rampGain20(srcFade.gain,1,t0); // 20 ms raised-cosine start/seek-in
+  // Natural end (loop off): fade out over the last 20 ms so a buffer
+  // ending non-zero does not click. Skipped when <40 ms remains
+  // (fade-in still in flight; declared). Loop toggle re-arms/cancels.
+  const remain=source.dur-startOff;
+  if(!loopOn&&remain>0.04)rampGain20(srcFade.gain,0,t0+remain-0.02);
   live.src=src; playStartAt=t0; playOffset=startOff;
   playing=true; $("wsPlayBtn").textContent="❚❚";
   rescheduleDeharshLive(t0,startOff);
@@ -1623,6 +1833,52 @@ function drawWave(){
   }
   g.fillStyle="rgba(255,255,255,.85)"; g.fillRect(prog*w-1,4,2,h-8);
 }
+/* hour-1045: visible 24-band node/GR strip + kick/bass/mids/highs
+   correlation, rendered from existing EQ state via the pure
+   eqStrip24Model (oracle: tests/strip-1045.test.mjs). Nodes built
+   once, values updated in place (drawEQ fires on slider drag). */
+let _stripEls=null;
+function fmtFreq(f){return f>=1000?(f/1000).toFixed(f>=10000?0:1)+"k":Math.round(f)+""}
+function renderEqStrip24(){
+  const host=$("eqStrip24"); if(!host||!Q.eqStrip24Model)return;
+  const model=Q.eqStrip24Model({deviation:eqDeviation,correction:eqCorrection,
+    amountPct:params.dynEq,spectralValid:!!(analysis&&analysis.spectralValid),
+    dynGr:window.__qleeboDynGr||[]});
+  if(!_stripEls){
+    host.innerHTML=model.nodes.map(n=>`<div class="eqnode" title="band ${n.index+1}">
+      <span class="f">${fmtFreq(n.freq)}</span><div class="bar"><u></u><i></i></div>
+      <span class="g">—</span><span class="d">dev —</span><span class="gr">GR —</span></div>`).join("");
+    _stripEls=[...host.children].map(el=>({bar:el.querySelector(".bar i"),
+      g:el.querySelector(".g"),d:el.querySelector(".d"),gr:el.querySelector(".gr"),node:el}));
+  }
+  model.nodes.forEach((n,i)=>{
+    const e=_stripEls[i], a=clamp(n.appliedDb,-12,12);
+    e.bar.style.top=a>=0?(50-a/12*50)+"%":"50%";
+    e.bar.style.height=Math.max(2,Math.abs(a)/12*50)+"%";
+    e.bar.style.background=a>=0?"var(--green)":"var(--cyan,#22d3ee)";
+    e.g.textContent=(n.appliedDb>=0?"+":"")+n.appliedDb.toFixed(1);
+    e.d.textContent=n.devDb==null?"dev —":"dev "+(n.devDb>=0?"+":"")+n.devDb.toFixed(1);
+    e.gr.textContent=n.grDb==null?"GR —":"GR "+n.grDb.toFixed(1);
+    e.node.title=`band ${n.index+1} · ${Math.round(n.freq)} Hz · applied ${n.appliedDb.toFixed(2)} dB`+
+      (n.devDb==null?" · deviation not measured":` · deviation ${n.devDb.toFixed(2)} dB`)+
+      (n.grDb==null?" · GR not measured (static gain is not GR)":` · measured peak GR ${n.grDb.toFixed(2)} dB (${n.grSource})`);
+  });
+  const read=$("eqStripRead");
+  if(read)read.textContent="strip: 24 nodes · amount "+params.dynEq+"% · "+
+    (model.spectralValid?"deviation measured (mid only)":"deviation not measured")+" · "+
+    (model.grMeasured?"GR measured ("+[...new Set((window.__qleeboDynGr||[]).map(e=>e.source))].join(" + ")+")"
+      :"GR — not measured yet (run sidechain panel or AUTO ORCHESTRATE)");
+  const cg=$("corrGroups");
+  if(cg){
+    const groups=corrGroupState||Q.CORR_GROUPS.map(g=>({...g,corr:null,monoLossDb:null}));
+    cg.innerHTML=groups.map(g=>{
+      const c=g.corr, cls=c==null?"":c>=0.3?"var(--green)":c>=0?"var(--amber,#fbbf24)":"var(--red,#fb7185)";
+      return `<div class="corrgrp"><b>${g.label}</b> <span>${g.lo}–${g.hi>=1000?(g.hi/1000)+"k":g.hi} Hz</span>`+
+        `<span class="v" style="color:${cls}">${c==null?"—":(c>=0?"+":"")+c.toFixed(2)}</span>`+
+        `<span>mono fold ${g.monoLossDb==null?"—":g.monoLossDb.toFixed(1)+" dB"}</span></div>`}).join("");
+  }
+}
+window.renderEqStrip24=renderEqStrip24;
 function drawEQ(){
   const cv=$("eqviz"),{g,w,h}=fitCanvas(cv);
   g.clearRect(0,0,w,h);
@@ -1653,6 +1909,7 @@ function drawEQ(){
     const maxDev=Math.max(...eqDeviation.map(Math.abs));
     $("eqRead").textContent=`max deviation ${fmt(maxDev,1)} dB (mid only) · correction range ${fmt(Math.min(...eqCorrection),1)}…${sgn(Math.max(...eqCorrection),1)} dB (unscaled by amount) · amount ${params.dynEq}% · slope fit ${fmt(analysis.tiltDbOct,1)} dB/oct (pink −3, bounded)`;
   }
+  renderEqStrip24();
 }
 function drawSpectrum(){
   const cv=$("spectrum"),{g,w,h}=fitCanvas(cv);
@@ -1697,6 +1954,8 @@ function invalidateDecision(reason,forceClear){
   const tb=$("candTable")&&$("candTable").querySelector("tbody"); if(tb)tb.innerHTML="";
   if(forceClear)$("perfectStatus").textContent="";
   else if(had&&reason)$("perfectStatus").textContent=reason;
+  const pc=$("perfectChecklist");
+  if(pc&&(had||forceClear))pc.textContent="PERFECT candidate checklist — stale (settings/source changed), re-run PERFECT MIX + MASTER. Only-improving: no winner = identity, nothing applied.";
 }
 function invalidateRenderState(reason,force){
   const had=!!processedAnalysis||!!decision||abMatchDb!==0;
@@ -1844,6 +2103,9 @@ async function runAnalysis(context){
   analysis=a0; job.done("Analysis done.");
   eqDeviation=analysis.deviation.slice();
   eqCorrection=solveCorrection(eqDeviation);
+  try{ const exC=excerpt(source.L,source.R,source.sr,8);
+    corrGroupState=Q.correlationGroups(exC.L,exC.R,source.sr);
+  }catch(e){ corrGroupState=null; }
   $("metrics").innerHTML=metricHTML(analysis);
   const faults=renderFaults(analysis,"source analysis");
   logFaults(faults,context);
@@ -1958,18 +2220,38 @@ async function perfectMaster(){
     }
   }
   $("prog").firstElementChild.style.width="100%";
+  // Only-improving judge (hour-1055): winner must beat candidate 0
+  // (current settings) by > epsilon with TP/mono/corr guards passing.
+  // Guard-rejected best falls to next eligible; no winner = identity,
+  // current settings unchanged, nothing applied.
+  const judgeIn=r=>({id:(r.p.label||"").includes("loudcorr")?r.i+"+loudcorr":r.i,
+    label:r.p.label,score:r.score,lufs:r.a.lufs,truePeakDb:r.a.truePeakDb,
+    ceiling:r.p.ceiling,monoLossDb:r.a.monoLossDb,corr:r.a.corr,corridorErr:r.a.corridorErr});
+  const baseRow=results.find(r=>r.i===0&&!(r.p.label||"").includes("loudcorr"))||results[results.length-1];
+  const judge=Q.perfectCandidateJudge(judgeIn(baseRow),results.map(judgeIn));
+  const pcEl=$("perfectChecklist");
+  if(pcEl)pcEl.textContent="PERFECT candidate checklist (only-improving, epsilon "+judge.epsilon+"):\n"+
+    judge.checklist.map(r=>"["+r.status+"] candidate "+r.id+" ("+r.label+") score "+
+      (r.score==null?"—":r.score.toFixed(3))+" — "+r.reasons.join("; ")).join("\n")+
+    "\n"+judge.reasons.join(" ");
+  if(judge.winner){
+    const winRow=results.find(r=>String(judgeIn(r).id)===String(judge.winner.id));
+    if(winRow)best=winRow;
+  }
   // Winner-only makeup translation: operating-point trim -> source trim
   // (exact level equivalence through the chain; clamp declared in log).
   best={...best,p:{...best.p,trim:clamp(best.p.trim+hrStage0.deltaDb,-12,12)}};
-  // apply best (keep master monitor level)
-  const keepMaster=params.master;
-  Object.assign(params,best.p); params.master=keepMaster;
-  syncControlLabels(); applyLive(); drawEQ();
+  if(judge.winner){
+    // apply winner (keep master monitor level)
+    const keepMaster=params.master;
+    Object.assign(params,best.p); params.master=keepMaster;
+    syncControlLabels(); applyLive(); drawEQ();
+  } // else identity: params untouched
   decision={seed,targetLufs:target,excerptSeconds:8,candidateCount:nCand,
     headroomStage0:{deltaDb:+hrStage0.deltaDb.toFixed(2),targetDb:hrStage0.targetDb,
       peakDb:hrStage0.peakDb==null?null:+hrStage0.peakDb.toFixed(2),
       basis:"analysis truePeakDb web estimate, down-only; candidates at -6 operating point, winner trim translated back, ceiling last"},
-    chosenIndex:best.i,chosenLabel:best.p.label,score:+best.score.toFixed(4),
+    chosenIndex:judge.winner?best.i:null,chosenLabel:judge.winner?best.p.label:"no winner (identity)",judge:judge,score:+best.score.toFixed(4),
     scoreParts:Object.fromEntries(Object.entries(best.parts).map(([k,v])=>[k,+v.toFixed(4)])),
     params:Object.fromEntries(PARAM_DEFS.map(d=>[d.k,+params[d.k].toFixed(3)])),
     measured:{lufsApprox:best.a.lufs==null?null:+best.a.lufs.toFixed(2),
@@ -1984,13 +2266,14 @@ async function perfectMaster(){
   // candidate table
   $("candWrap").style.display="";
   $("candTable").querySelector("tbody").innerHTML=results.map(r=>`
-    <tr class="${r===best?"best":""}"><td data-k="#">${r.i}${r===best?" ★":""}<br><span class="mut">${r.p.label}</span></td>
+    <tr class="${r===best&&judge.winner?"best":""}"><td data-k="#">${r.i}${r===best&&judge.winner?" ★":""}<br><span class="mut">${r.p.label}</span></td>
     <td data-k="Score">${fmt(r.score,2)}</td><td data-k="LUFS*">${fmt(r.a.lufs,1)}</td>
     <td data-k="True peak*">${fmt(r.a.truePeakDb,2)}</td><td data-k="Crest">${fmt(r.a.crestDb,1)}</td>
     <td data-k="Mono loss">${sgn(r.a.monoLossDb,1)}</td><td data-k="Harsh">${sgn(r.a.harshDb,1)}</td>
     <td data-k="Trim/Comp/Sat">${sgn(r.p.trim,1)} / ${fmt(r.p.compThr,0)}dB ${fmt(r.p.compRatio,1)}:1 / ${Math.round(r.p.sat)}%</td></tr>`).join("");
-  setStatus("perfectStatus",
-    `★ Candidate ${best.i} (${best.p.label}) wins · score ${fmt(best.score,2)} · ${fmt(best.a.lufs,1)} LUFS* (target ${target}) · TP ${fmt(best.a.truePeakDb,2)} dBTP* · crest ${fmt(best.a.crestDb,1)} dB · mono ${sgn(best.a.monoLossDb,1)} dB · Stage-0 headroom ${sgn(hrStage0.deltaDb,2)} dB down-only to -6 dB peak-estimate operating point (winner trim translated back, ceiling last). Best on excerpt under stated objective; settings applied — override anything below. Rendering full track for A/B match…`);
+  setStatus("perfectStatus", judge.winner ?
+    `★ Candidate ${best.i} (${best.p.label}) wins · score ${fmt(best.score,2)} · ${fmt(best.a.lufs,1)} LUFS* (target ${target}) · TP ${fmt(best.a.truePeakDb,2)} dBTP* · crest ${fmt(best.a.crestDb,1)} dB · mono ${sgn(best.a.monoLossDb,1)} dB · Stage-0 headroom ${sgn(hrStage0.deltaDb,2)} dB down-only to -6 dB peak-estimate operating point (winner trim translated back, ceiling last). Best on excerpt under stated objective; settings applied — override anything below. Rendering full track for A/B match…`
+    : `No winner — identity: no candidate improved on candidate 0 (current settings) by > ${judge.epsilon} with guards passing, so current settings are unchanged and nothing was applied. See candidate checklist for per-candidate reasons. Rendering full track for A/B match…`);
   await renderFullCompare();
   btn.disabled=false;
   setTimeout(()=>{$("prog").style.display="none"},600);
@@ -2044,7 +2327,18 @@ $("loopBtn").addEventListener("click",e=>{
   }
   loopOn=!loopOn; e.currentTarget.classList.toggle("on",loopOn);
   e.currentTarget.setAttribute("aria-pressed",loopOn);
-  if(live&&live.src)live.src.loop=loopOn;
+  if(live&&live.src){
+    live.src.loop=loopOn;
+    // Transport end-fade follows loop state: loop ON cancels the
+    // scheduled end fade (else gain would hit 0 at the wrap and stay
+    // there); loop OFF re-arms it for the remaining tail.
+    const fg=live.src._fadeGain;
+    if(fg&&AC&&playing){
+      if(loopOn)rampGain20(fg.gain,1,AC.currentTime);
+      else if(source){const remain=source.dur-currentTime();
+        if(remain>0.04)rampGain20(fg.gain,0,AC.currentTime+remain-0.02);}
+    }
+  }
 });
 document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",()=>setMonitor(b.dataset.mode)));
 $("wave").addEventListener("click",e=>{
@@ -2923,13 +3217,13 @@ async function startAudio() {
   nodes.mud = eq("peaking", 250, 1.0); nodes.pres = eq("peaking", 4000, 0.9); nodes.air = eq("highshelf", 10000, 0.7071);
   nodes.glue = c.createDynamicsCompressor();
   nodes.glue.ratio.value = 2; nodes.glue.attack.value = 0.010; nodes.glue.release.value = 0.180; nodes.glue.knee.value = 18;
-  nodes.drivePre = c.createGain(); nodes.shaper = c.createWaveShaper();
-  nodes.shaper.curve = tanhCurve(); nodes.shaper.oversample = "4x";
+  nodes.drivePre = c.createGain();
+  nodes.shaper = window.makeParallelShaper(c, tanhCurve(), P.drive); // curve changes crossfade 20ms
   nodes.drivePost = c.createGain();
   nodes.limiter = c.createDynamicsCompressor();
   nodes.limiter.ratio.value = 20; nodes.limiter.attack.value = 0.001; nodes.limiter.release.value = 0.100; nodes.limiter.knee.value = 0;
   nodes.clipPre = c.createGain(); nodes.clipPre.gain.value = 0.5;
-  nodes.clip = c.createWaveShaper(); nodes.clip.curve = ceilingCurve(P.ceil); nodes.clip.oversample = "4x";
+  nodes.clip = window.makeParallelShaper(c, ceilingCurve(P.ceil), P.ceil + "|" + clipOn);
   nodes.master = c.createGain();
   nodes.postAnalyser = c.createAnalyser(); nodes.postAnalyser.fftSize = 2048;
   nodes.postSplit = c.createChannelSplitter(2);
@@ -2979,9 +3273,9 @@ async function startAudio() {
   nodes.trim.connect(nodes.mono.input); nodes.mono.output.connect(nodes.width.input);
   nodes.width.output.connect(nodes.rotIn); nodes.rotOut.connect(nodes.mud);
   nodes.mud.connect(nodes.pres); nodes.pres.connect(nodes.air); nodes.air.connect(nodes.glue);
-  nodes.glue.connect(nodes.enhIn); nodes.enhOut.connect(nodes.drivePre); nodes.drivePre.connect(nodes.shaper);
-  nodes.shaper.connect(nodes.drivePost); nodes.drivePost.connect(nodes.limiter);
-  nodes.limiter.connect(nodes.clipPre); nodes.clipPre.connect(nodes.clip); nodes.clip.connect(nodes.pol);
+  nodes.glue.connect(nodes.enhIn); nodes.enhOut.connect(nodes.drivePre); nodes.drivePre.connect(nodes.shaper.input);
+  nodes.shaper.output.connect(nodes.drivePost); nodes.drivePost.connect(nodes.limiter);
+  nodes.limiter.connect(nodes.clipPre); nodes.clipPre.connect(nodes.clip.input); nodes.clip.output.connect(nodes.pol);
   nodes.pol.connect(nodes.master); nodes.master.connect(nodes.postAnalyser);
   nodes.master.connect(nodes.postSplit); nodes.postSplit.connect(nodes.anL, 0); nodes.postSplit.connect(nodes.anR, 1);
   nodes.master.connect(nodes.chainGain); nodes.chainGain.connect(nodes.outBus);
@@ -3097,10 +3391,10 @@ $("startBtn").onclick = () => startAudio().catch(e => logEvent("error", "start f
 $("toneBtn").onclick = () => {
   if (!ctx) return;
   const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
-  o.frequency.value = 440; g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(db2lin(-12), t + 0.01);
-  g.gain.setValueAtTime(db2lin(-12), t + 0.9); g.gain.linearRampToValueAtTime(0, t + 1.0);
+  o.frequency.value = 440; g.gain.value = 0;
   o.connect(g); g.connect(nodes.mixBus); o.start(t); o.stop(t + 1.05);
+  window.rampGain20(g.gain, db2lin(-12), t); // 20ms raised-cosine in/out
+  window.rampGain20(g.gain, 0, t + 0.98);
   logEvent("audio", "440 Hz test tone, −12 dBFS, 1 s, through master chain");
 };
 
@@ -3115,13 +3409,13 @@ function applyParams() {
   nodes.pres.gain.setTargetAtTime(P.pres, t, tc);
   nodes.air.gain.setTargetAtTime(P.air, t, tc);
   nodes.glue.threshold.setTargetAtTime(P.glue, t, tc);
-  if (_satCurveKey2 !== P.drive) { _satCurveKey2 = P.drive; nodes.shaper.curve = tanhCurve(); }
+  if (_satCurveKey2 !== P.drive) { _satCurveKey2 = P.drive; nodes.shaper.setCurve(tanhCurve(), P.drive); }
   nodes.drivePre.gain.setTargetAtTime(1, t, tc);
   nodes.drivePost.gain.setTargetAtTime(1 / (1 + 0.15 * satK(P.drive)), t, tc);
   if (nodes.width) nodes.width.side.gain.setTargetAtTime(P.width / 100, t, tc);
   if (nodes.pol) nodes.pol.gain.setTargetAtTime(polarity, t, 0.02); // polarity slew through zero
   nodes.limiter.threshold.setTargetAtTime(P.ceil, t, tc);
-  if (_clipCurveKey !== P.ceil + "|" + clipOn) { _clipCurveKey = P.ceil + "|" + clipOn; nodes.clip.curve = ceilingCurve(P.ceil); }
+  if (_clipCurveKey !== P.ceil + "|" + clipOn) { _clipCurveKey = P.ceil + "|" + clipOn; nodes.clip.setCurve(ceilingCurve(P.ceil), _clipCurveKey); }
   nodes.master.gain.setTargetAtTime(db2lin(P.master), t, tc);
 }
 const PARAM_UI = [
@@ -3246,8 +3540,15 @@ function playBuffer(samples, gainDb, label) {
   const buf = ctx.createBuffer(1, samples.length, ctx.sampleRate);
   buf.copyToChannel(Float32Array.from(samples), 0);
   const src = ctx.createBufferSource(); src.buffer = buf;
+  // Transport fades (zero-click-1015): level gain x fade gain, 20 ms
+  // raised-cosine in and out; middle bit-exact at the set level.
   const g = ctx.createGain(); g.gain.value = db2lin(gainDb);
-  src.connect(g); g.connect(nodes.mixBus); src.start();
+  const fade = ctx.createGain(); fade.gain.value = 0;
+  src.connect(fade); fade.connect(g); g.connect(nodes.mixBus);
+  const t = ctx.currentTime, dur = samples.length / ctx.sampleRate;
+  src.start(t);
+  window.rampGain20(fade.gain, 1, t);
+  if (dur > 0.04) window.rampGain20(fade.gain, 0, t + dur - 0.02);
   logEvent("audio", label);
 }
 $("pinkBtn").onclick = () => {
@@ -3358,9 +3659,14 @@ function trackVoice(src, gain, onEnded) {
   return v;
 }
 function silenceVoice(v, t) {
+  // Transport stop fade 20 ms (zero-click-1015, was 10 ms). Linear,
+  // declared: the voice envelope's current value is not readable
+  // (no getValueAtTime), so a raised-cosine absolute curve cannot be
+  // anchored; cancelAndHold + linear to exact 0 is value-continuous
+  // with a bounded slope kink, unlike an instant stop step.
   try {
     const p = v.gain.gain;
-    if (p.cancelAndHoldAtTime) { p.cancelAndHoldAtTime(t); p.linearRampToValueAtTime(0, t + 0.01); }
+    if (p.cancelAndHoldAtTime) { p.cancelAndHoldAtTime(t); p.linearRampToValueAtTime(0, t + 0.02); }
     else { p.cancelScheduledValues(t); p.setValueAtTime(0, t); }
   } catch (e) {}
   try { v.src.stop(t + 0.05); } catch (e) {}
@@ -3823,6 +4129,16 @@ $("verifyBtn").onclick = async () => {
 };
 logEvent("page", "QLEEBO unified workstation loaded");
 
+/* Visible AUTO stage checklist renderer (hour-1030): statuses come from
+   the actual result stages, never assumed. */
+window.renderAutoStageChecklist=function(stages){
+  var el=document.getElementById('autoStageChecklist'); if(!el) return;
+  if(!stages||!stages.length){ el.textContent='AUTO stage checklist — no stage data in result (not claimed).'; return; }
+  var mark={done:'[done]',skipped:'[skipped]',reverted:'[reverted]',absent:'[absent]',off:'[off]'};
+  el.textContent='AUTO stage checklist:\n'+stages.map(function(st){
+    return (mark[st.status]||'['+st.status+']')+' '+st.label+(st.detail?' — '+st.detail:'');
+  }).join('\n');
+};
 /* AUTO engine panel wiring (uploaded track or synthetic demo; result kept
    for audition/export, never applied to mixer/chain parameters) */
 (function(){
@@ -3847,12 +4163,27 @@ logEvent("page", "QLEEBO unified workstation loaded");
       try{ await startAudio(); }catch(e){ statusEl.textContent='Audio start failed: '+e.message+' — AUTO output kept, press Start Audio then audition.'; return; }
       if(!ctx){ statusEl.textContent='Audio not running yet — press Start Audio, then audition. AUTO output kept.'; return; } }
     if(ctx.state==='suspended'){ try{ await ctx.resume(); }catch(e){} }
-    try{ if(autoAuditionSrc) autoAuditionSrc.stop(); }catch(e){}
+    // Transport fades (zero-click-1015): previous audition fades out
+    // 20 ms raised-cosine and stops after; new one fades in (seek-like
+    // overlap, weights sum to 1) and out over its last 20 ms.
+    if(autoAuditionSrc){var oldSrc=autoAuditionSrc; autoAuditionSrc=null;
+      try{oldSrc.onended=null;
+        if(ctx.state==="running"&&oldSrc._fadeGain){
+          window.rampGain20(oldSrc._fadeGain.gain,0,ctx.currentTime);
+          oldSrc.stop(ctx.currentTime+0.025);
+        }else oldSrc.stop();
+      }catch(e){}}
     var buf=ctx.createBuffer(2,autoResult.L.length,autoResult.sr);
     buf.copyToChannel(Float32Array.from(autoResult.L),0);
     buf.copyToChannel(Float32Array.from(autoResult.R),1);
     autoAuditionSrc=ctx.createBufferSource(); autoAuditionSrc.buffer=buf;
-    autoAuditionSrc.connect(nodes.outBus); autoAuditionSrc.start();
+    var fade=ctx.createGain(); fade.gain.value=0;
+    autoAuditionSrc._fadeGain=fade;
+    autoAuditionSrc.connect(fade); fade.connect(nodes.outBus);
+    var tAud=ctx.currentTime, durAud=autoResult.L.length/autoResult.sr;
+    autoAuditionSrc.start(tAud);
+    window.rampGain20(fade.gain,1,tAud);
+    if(durAud>0.04)window.rampGain20(fade.gain,0,tAud+durAud-0.02);
     statusEl.textContent='Auditioning AUTO output: '+(autoResult.L.length/autoResult.sr).toFixed(1)+
       ' s at '+autoResult.sr+' Hz, direct to output bus (master chain bypassed for audition, '+
       'so this is the exported signal). Not applied to the loop/mixer/chain.';
@@ -3904,6 +4235,9 @@ logEvent("page", "QLEEBO unified workstation loaded");
       targetLufs:Q.AUTO_TARGETS[preset].lufs,
       ceilingDb:Q.AUTO_TARGETS[preset].ceilingDb,
       seed:42,strength:document.getElementById('autoStrength').value/100,
+      reference:(window.QLEEBO_REFERENCE_SLOT&&QLEEBO_REFERENCE_SLOT.get())||null,
+      spectralRepair:document.getElementById('spectralRepairToggle').checked,
+      noiseAdd:document.getElementById('noiseAddToggle').checked,
       macros:{warmth:document.getElementById('mWarmth').value/100,air:document.getElementById('mAir').value/100,
               punch:document.getElementById('mPunch').value/100,space:document.getElementById('mSpace').value/100}});
     if(!r){ statusEl.textContent='AUTO cancelled — no output kept; audition/export disabled.';
@@ -3913,6 +4247,7 @@ logEvent("page", "QLEEBO unified workstation loaded");
     setAutoResult(r,sr,preset);
     document.getElementById('autoRead').textContent=formatAutoReadout(r,sr,N/sr,srcLabel);
     document.getElementById('autoMoves').textContent=r.moves.map(formatAutoMove).join('\n');
+    renderAutoStageChecklist(r.stages);
     var _an=window.QLEEBO_UNIFIED&&QLEEBO_UNIFIED.getAnalysis();
     statusEl.textContent='AUTO output ready ('+srcLabel+', '+sr+' Hz'+(_an&&_an.lufs!=null?'; shared workstation analysis LUFS* '+_an.lufs.toFixed(2):'')+'): audition or export WAV above. '+
       'Not applied to the demo loop, mixer, or master-chain parameters.';
@@ -3958,6 +4293,9 @@ logEvent("page", "QLEEBO unified workstation loaded");
       }
       var r=await Q.autoOrchestrateAsync(L,R,sr,{preset:preset,bpm:(parseFloat(document.getElementById('bpm').value)||124),
         strength:document.getElementById('autoStrength').value/100,
+        reference:(window.QLEEBO_REFERENCE_SLOT&&QLEEBO_REFERENCE_SLOT.get())||null,
+        spectralRepair:document.getElementById('spectralRepairToggle').checked,
+        noiseAdd:document.getElementById('noiseAddToggle').checked,
         macros:{warmth:document.getElementById('mWarmth').value/100,air:document.getElementById('mAir').value/100,
                 punch:document.getElementById('mPunch').value/100,space:document.getElementById('mSpace').value/100},
         isCancelled:function(){return orchCancelled;},
@@ -3965,7 +4303,10 @@ logEvent("page", "QLEEBO unified workstation loaded");
           if(pct!==lastPct){lastPct=pct;var ob2=document.getElementById('autoOrchProgBar');if(ob2)ob2.style.width=pct+'%';orchStatus.textContent='Orchestrating… '+pct+'% (chunked async — page stays responsive, Cancel works)';}};})()});
       if(!r){ orchStatus.textContent='Orchestration cancelled — no output kept; audition/export disabled.'; setAutoResult(null,0,null); return; }
       setAutoResult(r,sr,preset);
+      if(Array.isArray(r.dynGr)){ window.__qleeboDynGr=r.dynGr;
+        if(window.renderEqStrip24)window.renderEqStrip24(); }
       orchMoves.textContent=r.moves.map(function(m){return '['+hierarchyStage(m)+'] '+m.move;}).join('\n');
+      renderAutoStageChecklist(r.stages);
       orchStatus.textContent='Orchestration ready ('+orchLabel+', '+sr+' Hz, latency '+r.latencySamples+' samples declared): audition/export above. LUFS '+
         (r.before&&r.before.lufs!=null?r.before.lufs.toFixed(2):'n/a')+' -> '+(r.after&&r.after.lufs!=null?r.after.lufs.toFixed(2):'n/a')+'.';
       logEvent('auto','AUTO orchestration on '+orchLabel+' preset '+preset+' moves '+r.moves.length+' latency '+r.latencySamples);
@@ -4163,6 +4504,210 @@ logEvent("page", "QLEEBO unified workstation loaded");
     Object.keys(snap).forEach(function(k){setCtl(k,snap[k])});refreshDiff(true);
     $("aiDiffRead").textContent="Rejected — snapshot parameters restored.";});
   requestAnimationFrame(bridge);
+})();
+</script>
+<script>
+/* hour-1025 visible integration: FFT selector, sidechain dynamic EQ
+   panel, reference slot. All-in-one AUTO card; chunked async runs with
+   cancel; solo/listen monitor-only; external absent = no sidechain. */
+(function(){
+"use strict";
+var Q=window.QLEEBO_DSP; if(!Q) return;
+var $=function(id){return document.getElementById(id);};
+var FREQS=[60,250,1000,6000];
+var stem=null, reference=null, scResult=null, scCancelled=false, listenSel=null, actx=null, auditionSrc=null;
+var referenceSlot=null; /* {refDb,name} after analyse; AUTO merges it */
+window.QLEEBO_REFERENCE_SLOT={get:function(){
+  if(!referenceSlot) return null;
+  return {refDb:referenceSlot.refDb.slice(),centers:Q.BAND_CENTERS_24.slice(),
+    amount:$("refAmount").value/100,name:referenceSlot.name};
+}};
+function source(){ return window.QLEEBO_UNIFIED&&QLEEBO_UNIFIED.getSource(); }
+function err(kind,e,rec){ if(window.qleeboLogError)qleeboLogError(kind,"integration-1025",e,rec); }
+async function decodeFile(file,sr){
+  if(!file) throw new Error("no file selected");
+  if(file.size>100*1024*1024) throw new Error("file over 100 MB refused before decode; previous kept");
+  var buf=await file.arrayBuffer();
+  var OC=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+  var ctx=OC?new OC(2,1,sr):new (window.AudioContext||window.webkitAudioContext)();
+  var audio=await ctx.decodeAudioData(buf);
+  var L=audio.getChannelData(0), R=audio.numberOfChannels>1?audio.getChannelData(1):L;
+  return {name:file.name,sr:audio.sampleRate,L:Float64Array.from(L),R:Float64Array.from(R),dur:audio.duration};
+}
+/* FFT selector: real labels from fftSizeInfo at current source sr */
+function fftLabel(){
+  var src=source(), sr=src?src.sr:48000;
+  var info=Q.fftSizeInfo(parseInt($("fftSizeSel").value,10),sr);
+  $("fftSizeRead").textContent="FFT "+info.size+" @ "+sr+" Hz: bin width "+
+    info.binWidthHz.toFixed(2)+" Hz · "+info.bins+" bins · hop "+info.hopSamples+
+    " · mask/repair latency "+info.latencySamples+" samples ("+info.latencyMs.toFixed(1)+
+    " ms). Changing size is a declared reconfiguration (state reset).";
+  return info;
+}
+$("fftSizeSel").addEventListener("change",function(){ try{fftLabel();}catch(e){err("fft",e,"label kept");} });
+fftLabel();
+$("fftMaskBtn").addEventListener("click",function(){
+  try{
+    var src=source(); if(!src) throw new Error("no source loaded");
+    var info=fftLabel(), n=Math.min(src.L.length,4*src.sr);
+    var x=Float64Array.from(src.L.subarray(0,n));
+    var y=Q.applySpectralMask(x,src.sr,function(){return 1;},info.size);
+    var e=0; for(var i=info.size;i<n-info.size;i++) e=Math.max(e,Math.abs(y[i]-x[i]));
+    $("fftSizeRead").textContent+=" Unity-mask round-trip null error "+e.toExponential(2)+
+      " over interior (measured, FFT "+info.size+").";
+  }catch(e){ err("fft-mask",e,"previous label kept"); $("fftSizeRead").textContent="FFT mask run failed: "+e.message; }
+});
+/* Timbre readout at selected FFT (hour-1055): pink corridor, not law */
+$("timbreBtn").addEventListener("click",function(){
+  try{
+    var src=source(); if(!src) throw new Error("no source loaded");
+    var info=fftLabel();
+    var ex=window.QLEEBO_UNIFIED.excerpt(src,8);
+    var t=Q.timbreFftReadout(ex.L,ex.R,src.sr,info.size);
+    if(t.state==="silence"){
+      $("timbreRead").textContent="Timbre FFT "+t.fftSize+": silence / no measurable signal — no values invented. 4000 log bands addressing grid, effective "+t.geometry.effectiveBands+", occupied "+t.geometry.occupiedBands+" at this FFT/sr.";
+      return;
+    }
+    var worst=t.bands.reduce(function(a,b){return Math.abs(b.devDb)>Math.abs(a.devDb)?b:a;});
+    $("timbreRead").textContent="Timbre FFT "+t.fftSize+" @ "+src.sr+" Hz (loudest 8 s, "+t.frames+" frames, bin "+t.binWidthHz.toFixed(2)+" Hz): pink corridor \u00b13 dB — RMS deviation "+t.pinkCorridor.rmsDevDb.toFixed(2)+" dB, median |dev| "+t.pinkCorridor.medianAbsDevDb.toFixed(2)+" dB, within corridor "+Math.round(t.pinkCorridor.withinFraction*100)+"% of 20 third-octave bands, slope "+t.pinkCorridor.slopeDbOct.toFixed(2)+" dB/oct (pink \u22123.01, corridor not law), worst band "+Math.round(worst.fc)+" Hz "+(worst.devDb>=0?"+":"")+worst.devDb.toFixed(1)+" dB, centroid "+Math.round(t.centroidHz)+" Hz. 4000 log bands 20 Hz\u201320 kHz addressing grid: effective "+t.geometry.effectiveBands+" (\u22651 bin wide), occupied "+t.geometry.occupiedBands+" at FFT "+t.fftSize+".";
+  }catch(e){ err("timbre",e,"previous readout kept"); $("timbreRead").textContent="Timbre readout failed: "+e.message; }
+});
+/* Reference slot */
+$("refAmount").addEventListener("input",function(){$("o-refAmount").textContent=$("refAmount").value+"%";});
+$("refIn").addEventListener("change",async function(){
+  var f=$("refIn").files&&$("refIn").files[0]; if(!f)return;
+  try{ var src=source(); reference=await decodeFile(f,src?src.sr:48000);
+    referenceSlot=null;
+    $("refRead").textContent="Reference loaded: "+reference.name+" · "+reference.dur.toFixed(1)+
+      " s @ "+reference.sr+" Hz (local only, never uploaded). Press analyse for proposals.";
+  }catch(e){ reference=null; err("reference-decode",e,"no reference kept");
+    $("refRead").textContent="Reference decode failed: "+e.message+" — no reference kept."; }
+});
+$("refRunBtn").addEventListener("click",async function(){
+  var btn=$("refRunBtn"); btn.disabled=true;
+  try{
+    var src=source(); if(!src) throw new Error("upload a track first");
+    if(!reference) throw new Error("load a reference track first — no proposals invented");
+    var amount=$("refAmount").value/100;
+    $("refRead").textContent="Analysing source + reference (chunked)…";
+    var ex=function(s){var n=Math.min(s.L.length,30*s.sr);
+      return {L:s.L.subarray(0,n),R:s.R.subarray(0,n)};};
+    var a=await Q.analyzeAsync(ex(src).L,ex(src).R,src.sr,{quick:true,budgetMs:12});
+    var b=await Q.analyzeAsync(ex(reference).L,ex(reference).R,reference.sr,{quick:true,budgetMs:12});
+    if(!a||!b||!a.spectralValid||!b.spectralValid)
+      throw new Error("spectral analysis invalid (silence/too short) — no proposals invented");
+    var prop=Q.referenceProposalScaled(a.bandDb,b.bandDb,Q.BAND_CENTERS_24,amount);
+    referenceSlot={refDb:b.bandDb.slice(),name:reference.name};
+    $("refProposals").textContent=prop.proposals.length?prop.proposals.map(function(p){
+      return p.freqHz.toFixed(0)+" Hz: "+(p.gainDb>=0?"+":"")+p.gainDb.toFixed(2)+
+        " dB (source "+p.currentDb.toFixed(1)+" → ref "+p.refDb.toFixed(1)+" dB band level)";
+    }).join("\n"):"— all bands inside 0.05 dB deadband at this amount —";
+    $("refRead").textContent="Reference proposals ready: "+prop.proposals.length+
+      " band(s) at amount "+Math.round(amount*100)+"% · "+prop.source+
+      ". Merged into AUTO render on next AUTO / ORCHESTRATE run (quality-gate revert if not improving).";
+  }catch(e){ err("reference",e,"previous proposals kept");
+    $("refRead").textContent="Reference failed: "+e.message; }
+  finally{ btn.disabled=false; }
+});
+/* Sidechain stem + panel */
+$("scStemIn").addEventListener("change",async function(){
+  var f=$("scStemIn").files&&$("scStemIn").files[0]; if(!f)return;
+  try{ var src=source(); stem=await decodeFile(f,src?src.sr:48000);
+    $("scStemRead").textContent="Sidechain stem loaded: "+stem.name+" · "+stem.dur.toFixed(1)+
+      " s @ "+stem.sr+" Hz. External bands duck from this stem, aligned from 0:00 (first 8 s run).";
+  }catch(e){ stem=null; err("sidechain-decode",e,"no sidechain kept");
+    $("scStemRead").textContent="Stem decode failed: "+e.message+" — no sidechain (external duck = 0)."; }
+});
+function setListen(mode,band,btn){
+  var same=listenSel&&listenSel.mode===mode&&listenSel.band===band;
+  listenSel=same?null:{mode:mode,band:band};
+  document.querySelectorAll(".sc-solo,.sc-listen").forEach(function(b){
+    var on=listenSel&&+b.dataset.band===listenSel.band&&
+      b.classList.contains(listenSel.mode==="solo"?"sc-solo":"sc-listen");
+    b.setAttribute("aria-pressed",String(!!on)); });
+  $("scRead").textContent=listenSel?
+    (mode==="solo"?"Band solo":"Sidechain listen")+" armed on band "+(band+1)+
+    " — monitor only, excluded from export. Run to hear/measure it.":
+    "Solo/listen off — normal sidechain dynamic EQ run.";
+}
+document.querySelectorAll(".sc-solo").forEach(function(b){
+  b.addEventListener("click",function(){setListen("solo",+b.dataset.band,b);});});
+document.querySelectorAll(".sc-listen").forEach(function(b){
+  b.addEventListener("click",function(){setListen("sidechain",+b.dataset.band,b);});});
+function readBands(){
+  return FREQS.map(function(f,i){
+    var q=function(cls){return document.querySelector("."+cls+'[data-band="'+i+'"]');};
+    return {freq:f,Q:1,source:q("sc-source").value,
+      thresholdDb:parseFloat(q("sc-thr").value),ratio:parseFloat(q("sc-ratio").value),
+      attackMs:parseFloat(q("sc-attack").value),releaseMs:parseFloat(q("sc-release").value),
+      rangeDb:parseFloat(q("sc-range").value),kneeDb:6,gainDb:0,enabled:true};
+  });
+}
+$("scCancelBtn").addEventListener("click",function(){scCancelled=true;});
+$("scRunBtn").addEventListener("click",async function(){
+  var btn=$("scRunBtn"); scCancelled=false; btn.disabled=true;
+  $("scCancelBtn").disabled=false; $("scAuditionBtn").disabled=true; scResult=null;
+  try{
+    var src=source(); if(!src) throw new Error("upload a track first (demo signal also works)");
+    var n=Math.min(src.L.length,8*src.sr);
+    var L=Float64Array.from(src.L.subarray(0,n)), R=Float64Array.from(src.R.subarray(0,n));
+    var scL=null,scR=null;
+    if(stem){ scL=new Float64Array(n); scR=new Float64Array(n);
+      scL.set(stem.L.subarray(0,Math.min(n,stem.L.length)));
+      scR.set(stem.R.subarray(0,Math.min(n,stem.R.length))); }
+    var bands=readBands();
+    var extNoStem=bands.some(function(b){return b.source==="external";})&&!stem;
+    $("scRead").textContent="Running sidechain dynamic EQ (chunked)…"+
+      (extNoStem?" External band(s) have no sidechain — duck will be exactly 0.":"");
+    var r=await Q.sidechainDynamicEqProcessAsync(L,R,src.sr,{bands:bands,
+      sidechainL:scL,sidechainR:scR,listen:listenSel,budgetMs:8,
+      isCancelled:function(){return scCancelled;},
+      onProgress:function(f){$("scRead").textContent=
+        "Running sidechain dynamic EQ… "+Math.round(f*100)+"% (chunked, Cancel works)";}});
+    if(!r){ $("scRead").textContent="Cancelled — no partial result kept."; return; }
+    scResult={L:r.L,R:r.R,sr:src.sr}; $("scAuditionBtn").disabled=false;
+    window.__qleeboDynGr=r.evidence.filter(function(ev){return ev.source!=="off";}).map(function(ev){
+      return {freq:ev.freq,peakGrDb:ev.peakDuckDb,
+        source:"sidechain panel"+(ev.source==="external"&&!ev.sidechainPresent?" (no sidechain, duck 0)":"")};});
+    if(window.renderEqStrip24)window.renderEqStrip24();
+    r.evidence.forEach(function(ev,i){
+      var el=document.querySelector('.sc-duck[data-band="'+i+'"]');
+      var bar=document.querySelector('.sc-duckbar[data-band="'+i+'"]');
+      var honest=ev.source==="external"&&!ev.sidechainPresent?" · no sidechain":"";
+      el.textContent="duck "+ev.peakDuckDb.toFixed(2)+" dB peak · "+ev.source+honest+
+        " · detector "+(ev.detectorDb<=-119?"—":ev.detectorDb.toFixed(1)+" dBFS");
+      if(bar)bar.style.width=Math.min(100,ev.peakDuckDb/24*100)+"%";
+    });
+    $("scRead").textContent="Done: "+(n/src.sr).toFixed(1)+" s @ "+src.sr+
+      " Hz, latency 0 samples"+(listenSel?", "+listenSel.mode+" monitor only (not exportable)":"")+
+      (extNoStem?". External = no sidechain, duck 0 — load a stem to duck.":".")+
+      " Audition to hear it.";
+  }catch(e){ err("sidechain-run",e,"no result kept");
+    $("scRead").textContent="Sidechain run failed: "+e.message; }
+  finally{ btn.disabled=false; $("scCancelBtn").disabled=true; }
+});
+$("scAuditionBtn").addEventListener("click",async function(){
+  if(!scResult){$("scRead").textContent="Run sidechain dynamic EQ first.";return;}
+  try{
+    if(!actx) actx=new (window.AudioContext||window.webkitAudioContext)();
+    if(actx.state==="suspended") await actx.resume();
+    if(auditionSrc){try{auditionSrc.stop();}catch(e){}}
+    var buf=actx.createBuffer(2,scResult.L.length,scResult.sr);
+    buf.copyToChannel(Float32Array.from(scResult.L),0);
+    buf.copyToChannel(Float32Array.from(scResult.R),1);
+    auditionSrc=actx.createBufferSource(); auditionSrc.buffer=buf;
+    var g=actx.createGain(); g.gain.value=0;
+    auditionSrc.connect(g); g.connect(actx.destination);
+    var t=actx.currentTime, dur=scResult.L.length/scResult.sr;
+    auditionSrc.start(t);
+    if(window.rampGain20){ rampGain20(g.gain,1,t);
+      if(dur>0.04) rampGain20(g.gain,0,t+dur-0.02); }
+    else g.gain.value=1;
+    $("scRead").textContent="Auditioning sidechain result ("+dur.toFixed(1)+
+      " s, 20 ms raised-cosine in/out, monitor only).";
+  }catch(e){ err("sidechain-audition",e,"result kept");
+    $("scRead").textContent="Audition failed: "+e.message+" — result kept."; }
+});
 })();
 </script>
 </body>
