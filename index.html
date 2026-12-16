@@ -148,12 +148,17 @@ a{color:var(--cyan)}
 
 #dawZone .card{margin-top:16px}
 #uniNav .btn{text-decoration:none;display:inline-flex;align-items:center;min-height:44px}
+section[id],#dawZone,#autoPanel{scroll-margin-top:150px}
+#newBanner{border:1px solid rgba(62,230,255,.55);background:linear-gradient(90deg,rgba(14,126,168,.35),rgba(106,79,208,.35));border-radius:14px;padding:12px 16px;margin:14px 0;font-size:14px;line-height:1.55}
+.progwrap{display:none;margin-top:10px}.progbar{height:12px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden}.progbar i{display:block;height:100%;width:0%;background:linear-gradient(90deg,var(--cyan),var(--violet));transition:width .15s}
+@media(max-width:700px){#uniNav{position:static !important}section[id],#dawZone,#autoPanel{scroll-margin-top:16px}}
 </style>
 </head>
 <body>
 <div class="wrap">
 <div class="wrap">
 
+  <div id="newBanner" role="status"><b>NEW 2026-12-16:</b> AUTO MIX + MASTER and AUTO ORCHESTRATE now run chunked async with visible progress + cancel (chunked, progress + cancel), exact BS.1770 loudness, dynamic EQ + sidechain + mastering comp + FDN space in ORCHESTRATE. If buttons look stale, hard-refresh (Ctrl+F5) — Pages cache is ~10 min.</div>
   <header class="hero">
     <div class="micro">QLEEBO OZONE · Web test surface · Native VST3 in build</div>
     <h1>All-in-One<br><span class="g">Automatic Dynamic Workstation</span></h1>
@@ -226,7 +231,7 @@ a{color:var(--cyan)}
     <p class="small mut">Analyses the track, then runs a <b>seeded candidate search</b> on the loudest 8 s excerpt:
     every candidate is really rendered offline and quick-measured. The objective penalises loudness error, true-peak
     excess, crest loss, mono fold-down loss, harshness, correlation, spectral-corridor deviation and low-side energy.
-    Candidate 0 is your current settings, so the winner can never be worse than where you started <em>on that excerpt
+    Estimated time: about 3–7 s per candidate on a desktop (15 candidates ≈ 45–100 s; fewer candidates = faster, 9 is the quick option). A final loudness correction pass re-renders once if the winner misses the target by more than 0.3 LU. Candidate 0 is your current settings, so the winner can never be worse than where you started <em>on that excerpt
     under that objective</em> — not a guarantee for the full track or your ears. Ceiling and master are not searched
     (ceiling stays as set, master is monitor-only). Same seed + same audio + same starting settings + same browser
     WebAudio implementation = same decision; compressor/waveshaper ballistics are browser-defined.</p>
@@ -577,7 +582,7 @@ a{color:var(--cyan)}
     <p class="sub"><b>One upload:</b> AUTO runs on <b>your uploaded track</b> above (loudest 8 s excerpt, single stem — no stem separation claimed); until you upload it runs on fixed generated synthetic demo stems, labelled as such. Its result is
     <b>not applied</b> to the mixer or master-chain parameters. The result audio itself is kept:
     audition it direct at the output bus (post-chain, exactly as exported, meters show it) or
-    export it as a 24-bit WAV of that result. Best of 8 seeded candidates under declared objective (offline render, seconds-scale on the main thread; a realtime controller exists in qleebo-dsp.js but is not wired on this page) — not a taste guarantee.
+    export it as a 24-bit WAV of that result. Best of 8 seeded candidates under declared objective (offline render, chunked async with progress + cancel (seconds-scale total); a realtime controller exists in qleebo-dsp.js but is not wired on this page) — not a taste guarantee.
     Analyse (LUFS/true-peak/pink/correlation/crest/sibilance; masking in stem ducking) → auto-mix stems
     (FxNorm levels + collision ducking) → auto-master (corrective EQ → mono-bass guard →
     de-ess → JA tape → parallel/OTT/DET → polarity/HP/air/width/space → translation guard → clipper → loudness gain → ceiling enforcement).
@@ -607,11 +612,14 @@ a{color:var(--cyan)}
         <input type="range" id="mSpace" min="0" max="100" value="20"></div>
       <div class="ctl"><label>Run AUTO on your uploaded track (loudest 8 s excerpt) — synthetic demo stems until you upload</label>
         <button id="autoBtn" class="primary" style="width:100%">▶ AUTO MIX + MASTER</button>
+        <div class="progwrap" id="autoProgWrap"><div class="progbar"><i id="autoProgBar"></i></div>
+        <p class="note" id="autoProgText" role="status">AUTO idle.</p>
+        <button id="autoCancelBtn" class="small" disabled>Cancel AUTO</button></div>
         <div class="row" style="margin-top:8px">
           <button id="autoAuditionBtn" class="small" disabled>▶ Audition AUTO output</button>
           <button id="autoExportBtn" class="small" disabled>Export AUTO WAV (24-bit)</button>
         </div>
-        <p class="note">Audition/export are enabled only after a successful run and use that
+        <p class="note" id="autoGateNote">Audition/export are disabled until a successful AUTO or ORCHESTRATE run finishes (they enable only then, and disable again while a run is in progress or after a failure/cancel). Audition auto-starts audio if needed. They are enabled only after a successful run and use that
         run's actual result audio — audition plays it direct to the
         output bus, bypassing the master chain so you hear the exported signal, not a
         re-processed one. A failed run clears the previous result and disables both.</p>
@@ -619,9 +627,10 @@ a{color:var(--cyan)}
         <p id="autoRead" style="font-variant-numeric:tabular-nums">not run yet — no AUTO output to audition or export</p>
         <div id="autoMoves" style="font-size:12px;white-space:pre-wrap"></div>
         <hr>
-        <p class="note"><b>NEW unified AUTO orchestration</b> (clean-room, generic names): assistant proposals from measured analysis → arbitrated 10-step BPM sidechain + dynamic EQ / dynamic sidechain EQ (shared 9 dB duck budget, no double-duck) → dual-release mastering compressor → modulated FDN space → loudness → ceiling last. Chunked async with progress + cancel (every stage sliced, page never freezes), every decision in the move log, errors to Error Log. Runs on your uploaded track (loudest 30 s excerpt) or the synthetic demo until you upload; same audition/export as above. Approximations labelled in move log (one-pole sub split; compressor has no internal ceiling, ceiling stage owns limiting).</p>
+        <p class="note"><b>NEW unified AUTO orchestration</b> (clean-room, generic names): assistant proposals from measured analysis → arbitrated 10-step BPM sidechain + dynamic EQ / dynamic sidechain EQ (shared 9 dB duck budget, no double-duck) → dual-release mastering compressor → modulated FDN space → loudness → ceiling last. Chunked async with progress + cancel (every stage sliced, page stays responsive), every decision in the move log, errors to Error Log. Runs on your uploaded track (loudest 30 s excerpt) or the synthetic demo until you upload; same audition/export as above. Approximations labelled in move log (one-pole sub split; compressor has no internal ceiling, ceiling stage owns limiting).</p>
         <button id="autoOrchBtn" class="primary" style="width:100%">▶ AUTO ORCHESTRATE — dynamic EQ + sidechain + comp + space</button>
         <button id="autoOrchCancel" class="small" disabled>Cancel orchestration</button>
+        <div class="progwrap" id="autoOrchProgWrap"><div class="progbar"><i id="autoOrchProgBar"></i></div></div>
         <p id="autoOrchStatus" class="note">Orchestration not run yet.</p>
         </div>
     </div>
@@ -1836,7 +1845,24 @@ async function perfectMaster(){
     results.push({i,p,a,score,parts});
   }
   results.sort((x,y)=>x.score-y.score);
-  const best=results[0];
+  let best=results[0];
+  // Loudness correction pass: trim shifts LUFS ~1:1 until limiter; if the
+  // winner misses target by >0.3 LU, adjust trim by the measured error
+  // (bounded ±3 dB, trim range respected), re-render+re-measure once, and
+  // keep it only if loudness error shrinks and TP stays within ceiling.
+  if(best.a.lufs!=null&&Math.abs(best.a.lufs-target)>0.3){
+    const corrP={...best.p,trim:clamp(best.p.trim+clamp(target-best.a.lufs,-3,3),-12,12)};
+    setStatus("perfectStatus",`Loudness correction pass: winner ${fmt(best.a.lufs,1)} LUFS vs target ${target}, trim ${sgn(best.p.trim,1)} -> ${sgn(corrP.trim,1)} dB, re-rendering…`);
+    await new Promise(r=>setTimeout(r,10));
+    const corrRendered=await renderOffline(corrP,ex.L,ex.R,source.sr);
+    const corrA=await analyzeChunked(corrRendered.L,corrRendered.R,48000,true,null);
+    if(corrA&&corrA.lufs!=null&&Math.abs(corrA.lufs-target)<Math.abs(best.a.lufs-target)
+       &&(corrA.truePeakDb==null||corrA.truePeakDb<=corrP.ceiling+0.05)){
+      const cs=scoreCandidate(corrA,corrP,target,baseCrest);
+      best={i:best.i,p:{...corrP,label:best.p.label+"+loudcorr"},a:corrA,score:cs.score,parts:cs.parts};
+      results[0]=best;
+    }
+  }
   $("prog").firstElementChild.style.width="100%";
   // apply best (keep master monitor level)
   const keepMaster=params.master;
@@ -3700,21 +3726,23 @@ logEvent("page", "QLEEBO unified workstation loaded");
   var auditionBtn=document.getElementById('autoAuditionBtn');
   var exportBtn=document.getElementById('autoExportBtn');
   var statusEl=document.getElementById('autoStatus');
-  var autoResult=null, autoAuditionSrc=null;
+  var autoResult=null, autoAuditionSrc=null, autoCancelled=false;
+  if(auditionBtn)auditionBtn.disabled=true; if(exportBtn)exportBtn.disabled=true;
   function setAutoResult(r,sr,preset){
     autoResult=r?{L:r.L,R:r.R,sr:sr,preset:preset}:null;
-    if(auditionBtn) auditionBtn.disabled=!autoResult;
-    if(exportBtn) exportBtn.disabled=!autoResult;
+    if(auditionBtn){auditionBtn.disabled=!autoResult;auditionBtn.setAttribute('aria-disabled',String(!autoResult));}
+    if(exportBtn){exportBtn.disabled=!autoResult;exportBtn.setAttribute('aria-disabled',String(!autoResult));}
   }
   ['autoStrength','mWarmth','mAir','mPunch','mSpace'].forEach(function(id){
     var el=document.getElementById(id), out=document.getElementById('o-'+id);
     if(el&&out) el.addEventListener('input',function(){out.textContent=el.value+'%';});
   });
-  if(auditionBtn) auditionBtn.addEventListener('click',function(){
+  if(auditionBtn) auditionBtn.addEventListener('click',async function(){
     if(!autoResult){ statusEl.textContent='Run AUTO first — no AUTO output to audition.'; return; }
-    if(!ctx){ statusEl.textContent='Start Audio first — AUTO output kept, not played yet. '+
-      'Audition plays the AUTO result direct to the output bus (post-chain, as exported).';
-      logEvent('auto','audition pressed before Start Audio: nothing played'); return; }
+    if(!ctx){ statusEl.textContent='Starting audio for audition…';
+      try{ await startAudio(); }catch(e){ statusEl.textContent='Audio start failed: '+e.message+' — AUTO output kept, press Start Audio then audition.'; return; }
+      if(!ctx){ statusEl.textContent='Audio not running yet — press Start Audio, then audition. AUTO output kept.'; return; } }
+    if(ctx.state==='suspended'){ try{ await ctx.resume(); }catch(e){} }
     try{ if(autoAuditionSrc) autoAuditionSrc.stop(); }catch(e){}
     var buf=ctx.createBuffer(2,autoResult.L.length,autoResult.sr);
     buf.copyToChannel(Float32Array.from(autoResult.L),0);
@@ -3738,7 +3766,13 @@ logEvent("page", "QLEEBO unified workstation loaded");
       ' Hz, preset '+autoResult.preset+'.';
     logEvent('auto','exported AUTO WAV 24-bit '+autoResult.sr+' Hz preset '+autoResult.preset);
   });
-  btn.addEventListener('click',function(){
+  var autoCancelBtn=document.getElementById('autoCancelBtn');
+  if(autoCancelBtn) autoCancelBtn.addEventListener('click',function(){autoCancelled=true;});
+  btn.addEventListener('click',async function(){
+   autoCancelled=false; btn.disabled=true; var ob0=document.getElementById('autoOrchBtn'); if(ob0)ob0.disabled=true; setAutoResult(null,0,null);
+   var pw=document.getElementById('autoProgWrap'),pb=document.getElementById('autoProgBar'),pt=document.getElementById('autoProgText');
+   if(pw)pw.style.display='block'; if(autoCancelBtn)autoCancelBtn.disabled=false;
+   if(pb)pb.style.width='0%'; if(pt)pt.textContent='AUTO starting… 0%';
    try{
     var Q=window.QLEEBO_DSP, sr=22050, N=sr;
     var preset=document.getElementById('autoPreset').value;
@@ -3758,12 +3792,20 @@ logEvent("page", "QLEEBO unified workstation loaded");
       {name:'drums',L:tone(120,0.28),R:tone(120,0.28),priority:5}];
       srcLabel='synthetic demo';
     }
-    var r=Q.autoMixStems(stems,sr,{preset:preset,
+    var r=await Q.autoMixStemsAsync(stems,sr,{preset:preset,budgetMs:4,
+      isCancelled:function(){return autoCancelled;},
+      onProgress:(function(){var last=-1;return function(f){var pct=Math.round(f*100);
+        if(pct!==last){last=pct;if(pb)pb.style.width=pct+'%';
+          if(pt)pt.textContent='AUTO running… '+pct+'% (chunked async, page responsive, Cancel works)';}};})(),
       targetLufs:Q.AUTO_TARGETS[preset].lufs,
       ceilingDb:Q.AUTO_TARGETS[preset].ceilingDb,
       seed:42,strength:document.getElementById('autoStrength').value/100,
       macros:{warmth:document.getElementById('mWarmth').value/100,air:document.getElementById('mAir').value/100,
               punch:document.getElementById('mPunch').value/100,space:document.getElementById('mSpace').value/100}});
+    if(!r){ statusEl.textContent='AUTO cancelled — no output kept; audition/export disabled.';
+      document.getElementById('autoRead').textContent='cancelled — no AUTO output';
+      if(pt)pt.textContent='AUTO cancelled.'; return; }
+    if(pb)pb.style.width='100%'; if(pt)pt.textContent='AUTO done 100%.';
     setAutoResult(r,sr,preset);
     document.getElementById('autoRead').textContent=formatAutoReadout(r,sr,N/sr,srcLabel);
     document.getElementById('autoMoves').textContent=r.moves.map(formatAutoMove).join('\n');
@@ -3778,8 +3820,10 @@ logEvent("page", "QLEEBO unified workstation loaded");
     document.getElementById('autoRead').textContent='AUTO failed: '+(err&&err.message?err.message:String(err));
     document.getElementById('autoMoves').textContent='';
     statusEl.textContent='AUTO failed — previous output cleared; audition/export disabled.';
+    if(pt)pt.textContent='AUTO failed — see status/Error Log.';
+    if(window.qleeboLogError)window.qleeboLogError('auto','AUTO panel',err,'previous output cleared');
     logEvent('auto','AUTO run failed: '+(err&&err.message?err.message:String(err)));
-   }
+   }finally{ btn.disabled=false; var ob1=document.getElementById('autoOrchBtn'); if(ob1)ob1.disabled=false; if(autoCancelBtn)autoCancelBtn.disabled=true; }
   });
   var orchBtn=document.getElementById('autoOrchBtn'), orchCancel=document.getElementById('autoOrchCancel');
   var orchStatus=document.getElementById('autoOrchStatus'), orchMoves=document.getElementById('autoMoves');
@@ -3790,7 +3834,12 @@ logEvent("page", "QLEEBO unified workstation loaded");
     var preset=document.getElementById('autoPreset').value;
     var upO=window.QLEEBO_UNIFIED&&QLEEBO_UNIFIED.unifiedSource();
     var orchLabel=upO?('your uploaded track "'+upO.name+'" (loudest 30 s excerpt)'):'synthetic demo';
-    orchCancelled=false; orchBtn.disabled=true; if(orchCancel) orchCancel.disabled=false;
+    orchCancelled=false; orchBtn.disabled=true; btn.disabled=true; if(orchCancel) orchCancel.disabled=false;
+    setAutoResult(null,0,null);
+    var ow=document.getElementById('autoOrchProgWrap'),ob=document.getElementById('autoOrchProgBar');
+    if(ow)ow.style.display='block'; if(ob)ob.style.width='0%';
+    orchStatus.textContent='Orchestrating… 0% (chunked async — page stays responsive, Cancel works)';
+    orchStatus.scrollIntoView({block:'nearest'});
     try{
       function tone(f,a){var x=new Float64Array(N);for(var i=0;i<N;i++)x[i]=a*Math.sin(2*Math.PI*f*i/sr);return x;}
       var L,R;
@@ -3809,8 +3858,8 @@ logEvent("page", "QLEEBO unified workstation loaded");
                 punch:document.getElementById('mPunch').value/100,space:document.getElementById('mSpace').value/100},
         isCancelled:function(){return orchCancelled;},
         onProgress:(function(){var lastPct=-1;return function(p){var pct=Math.round(p*100);
-          if(pct!==lastPct){lastPct=pct;orchStatus.textContent='Orchestrating… '+pct+'% (chunked async — page stays responsive, Cancel works)';}};})()});
-      if(!r){ orchStatus.textContent='Orchestration cancelled — no output kept.'; setAutoResult(null,0,null); return; }
+          if(pct!==lastPct){lastPct=pct;var ob2=document.getElementById('autoOrchProgBar');if(ob2)ob2.style.width=pct+'%';orchStatus.textContent='Orchestrating… '+pct+'% (chunked async — page stays responsive, Cancel works)';}};})()});
+      if(!r){ orchStatus.textContent='Orchestration cancelled — no output kept; audition/export disabled.'; setAutoResult(null,0,null); return; }
       setAutoResult(r,sr,preset);
       orchMoves.textContent=r.moves.map(function(m){return '['+hierarchyStage(m)+'] '+m.move;}).join('\n');
       orchStatus.textContent='Orchestration ready ('+orchLabel+', '+sr+' Hz, latency '+r.latencySamples+' samples declared): audition/export above. LUFS '+
@@ -3821,7 +3870,7 @@ logEvent("page", "QLEEBO unified workstation loaded");
       orchStatus.textContent='Orchestration failed — see Error Log.';
       if(window.qleeboLogError) window.qleeboLogError('auto-orchestrate','AUTO panel',err,'previous output cleared; audition/export disabled');
       logEvent('auto','AUTO orchestration failed: '+(err&&err.message?err.message:String(err)));
-    }finally{ orchBtn.disabled=false; if(orchCancel) orchCancel.disabled=true; }
+    }finally{ orchBtn.disabled=false; btn.disabled=false; if(orchCancel) orchCancel.disabled=true; }
   });
 })();
 
