@@ -1264,6 +1264,43 @@
      this is the contract they must slot into without rework. */
   var CPU_SHED_ORDER = ["tier4-residual", "tier4-conditioning", "tier4-width-drive", "tier3-reverb-density"];
   var CPU_NEVER_SHED = ["ceiling", "metering"];
+  /* Instrument-shell pure plans (clean-room UI logic, no DSP): mode
+     visibility, QA certification gate, AI parameter diff, chain nodes.
+     FAIL or not-run blocks any certified claim; all-pass is eligibility
+     only, never a certified-meter claim. */
+  function shellModePlan(mode) {
+    var m = (mode === "simple" || mode === "lab") ? mode : "studio";
+    return { mode: m, source: true, perfect: true, auto: true, export: true,
+      analysis: m !== "simple", daw: m !== "simple", lab: m === "lab" };
+  }
+  function qaCertificationGate(summary) {
+    var ok = !!summary && Number.isInteger(summary.passed) && Number.isInteger(summary.total) &&
+      summary.total > 0 && summary.passed === summary.total;
+    return { certified: ok, label: ok
+      ? "QA all-pass eligible (not a certified meter)"
+      : "QA not all-pass — certified claim blocked" };
+  }
+  function aiDiffPlan(before, after) {
+    var out = []; if (!before || !after) return out;
+    Object.keys(before).sort().forEach(function (k) {
+      var a = before[k], b = after[k];
+      if (typeof a === "number" && typeof b === "number" && isFinite(a) && isFinite(b) && a !== b)
+        var delta = b - a; if (isFinite(delta)) out.push({ key: k, before: a, after: b, delta: delta });
+    }); return out;
+  }
+  function chainNodePlan() {
+    return [
+      { id: "source", label: "Source", bypassKind: "monitor", keys: [] },
+      { id: "trim", label: "Trim", bypassKind: "exact", keys: ["trim"], neutral: { trim: 0 } },
+      { id: "mono", label: "Mono/width", bypassKind: "approx", keys: ["monoHz", "width"], neutral: { monoHz: 20, width: 100 } },
+      { id: "eq", label: "EQ/de-harsh", bypassKind: "exact", keys: ["mud", "presence", "deharsh", "air"], neutral: { mud: 0, presence: 0, deharsh: 0, air: 0 } },
+      { id: "skeleton", label: "24-band skeleton", bypassKind: "exact", keys: ["dynEq"], neutral: { dynEq: 0 } },
+      { id: "glue", label: "Glue comp (threshold only)", bypassKind: "approx", keys: ["compThr"], neutral: { compThr: 0 }, grSource: "liveRead" },
+      { id: "sat", label: "Saturation (4x OS curve)", bypassKind: "approx", keys: ["sat"], neutral: { sat: 0 } },
+      { id: "limiter", label: "Limiter", bypassKind: "approx", keys: ["ceiling"], neutral: { ceiling: -0.1 } },
+      { id: "export", label: "Export", bypassKind: "none", keys: [] }
+    ];
+  }
   function createBoundedResidualSlot(opts) {
     opts = opts || {};
     var physicalParams = Object.freeze(Object.assign({}, opts.physicalParams || {}));
@@ -3528,6 +3565,8 @@
     sidechainDuckProcessAsync: sidechainDuckProcessAsync, dynamicEqProcessAsync: dynamicEqProcessAsync,
     masterCompProcessAsync: masterCompProcessAsync, fdnReverbProcessAsync: fdnReverbProcessAsync,
     bandCorrelationAsync: bandCorrelationAsync, pinkComplianceAsync: pinkComplianceAsync,
-    CPU_SHED_ORDER: CPU_SHED_ORDER, CPU_NEVER_SHED: CPU_NEVER_SHED
+    CPU_SHED_ORDER: CPU_SHED_ORDER, CPU_NEVER_SHED: CPU_NEVER_SHED,
+    shellModePlan: shellModePlan, qaCertificationGate: qaCertificationGate,
+    aiDiffPlan: aiDiffPlan, chainNodePlan: chainNodePlan
   };
 });

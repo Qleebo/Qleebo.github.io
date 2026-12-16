@@ -152,6 +152,20 @@ section[id],#dawZone,#autoPanel{scroll-margin-top:150px}
 #newBanner{border:1px solid rgba(62,230,255,.55);background:linear-gradient(90deg,rgba(14,126,168,.35),rgba(106,79,208,.35));border-radius:14px;padding:12px 16px;margin:14px 0;font-size:14px;line-height:1.55}
 .progwrap{display:none;margin-top:10px}.progbar{height:12px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden}.progbar i{display:block;height:100%;width:0%;background:linear-gradient(90deg,var(--cyan),var(--violet));transition:width .15s}
 @media(max-width:700px){#uniNav{position:static !important}section[id],#dawZone,#autoPanel{scroll-margin-top:16px}}
+html,body{overflow-x:clip}
+#shellBar{position:sticky;bottom:8px;z-index:40;display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0;
+ background:rgba(6,14,34,.92);border:1px solid var(--line);border-radius:16px;padding:10px 12px;margin-top:16px;backdrop-filter:blur(12px)}
+#shellBar .grow{flex:1 1 160px;min-width:0}#shellBar select{min-height:40px;padding:6px 8px}
+.shellmeters{display:grid;grid-template-columns:1fr 1fr;gap:6px;flex:1 1 180px;min-width:140px}
+#chainStrip{display:flex;flex-wrap:wrap;gap:6px;align-items:stretch;margin-top:10px;min-width:0}
+.chainnode{flex:1 1 104px;min-width:0;border:1px solid var(--line);border-radius:12px;padding:8px;background:rgba(4,12,28,.6)}
+.chainnode b{display:block;font-size:12px}.chainnode span{font-size:11px;color:var(--mut);display:block;line-height:1.4}
+.chainnode button{width:100%;margin-top:6px;min-height:36px}.chainnode.off{opacity:.55;border-style:dashed}
+body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysisPanel{display:none}
+#labDrawer{display:none}body[data-shell-mode="lab"] #labDrawer{display:block}
+.modebtn.on{background:linear-gradient(92deg,var(--cyan),var(--violet));color:#04121f}
+#qaGate.fail{color:var(--red)}#qaGate.pass{color:var(--green)}
+@media(max-width:700px){#shellBar{bottom:0;border-radius:14px 14px 0 0}.shellmeters{flex-basis:100%}}
 </style>
 </head>
 <body>
@@ -181,6 +195,36 @@ section[id],#dawZone,#autoPanel{scroll-margin-top:150px}
   </div>
   <p class="small mut" style="margin:8px 0 0">One upload · one analysis · one move log — every automatic engine below runs on the track you upload above (synthetic demo only until you upload).</p>
 </nav>
+
+<section class="card" id="instrumentShell" aria-label="Instrument shell">
+  <div class="micro">Instrument shell · clean-room workflow</div>
+  <h2>Simple · Studio · Lab</h2>
+  <p class="small mut">Progressive disclosure, same real engines underneath. Simple keeps source, PERFECT, AUTO and export. Studio adds analysis + DAW. Lab adds the QA drawer. One transport route at a time in the sticky bridge below: <b>Source track</b> and <b>DAW loop</b> are a separate transport each — the route selector says which one the bridge play button drives, never both silently.</p>
+  <div class="btnrow" role="group" aria-label="Shell mode">
+    <button class="btn modebtn" type="button" data-shell-mode="simple">Simple</button>
+    <button class="btn modebtn" type="button" data-shell-mode="studio">Studio</button>
+    <button class="btn modebtn" type="button" data-shell-mode="lab">Lab</button>
+    <span class="pill" id="qaGate">QA not run — certified claim blocked</span>
+    <button class="btn" id="qaRun" type="button">Run QA verifications</button>
+  </div>
+  <div id="chainStrip" aria-label="Signal chain strip"></div>
+  <p class="small mut">Chain bypass sets the real control(s) to neutral and restores your prior value on re-engage. “Exact” = neutral is identity for that node; “approx” = closest available neutral (mono/width, glue threshold, saturation 4× OS, limiter ceiling), labelled, never claimed bit-exact. Glue GR mirrors the live processed-chain readout.</p>
+  <div id="aiDiffPanel">
+    <h3>AI diff — accept / reject snapshot</h3>
+    <p class="small mut">Snapshot is taken automatically before PERFECT / AUTO / ORCHESTRATE, or manually here. Diff lists real parameter changes since the snapshot (PERFECT changes parameters; AUTO/ORCHESTRATE produce a separate result and do not change these controls, so their diff is honestly empty — undo there is re-run/cancel, not Reject). Manual changes also appear. Accept keeps them; Reject restores the snapshot values through the real controls.</p>
+    <div class="btnrow">
+      <button class="btn" id="aiSnapshot" type="button">Snapshot parameters</button>
+      <button class="btn" id="aiAccept" type="button" disabled>Accept changes</button>
+      <button class="btn" id="aiReject" type="button" disabled>Reject — restore snapshot</button>
+    </div>
+    <p class="small mut" id="aiDiffRead" role="status">No snapshot yet.</p>
+  </div>
+  <div id="labDrawer">
+    <h3>Lab drawer — QA</h3>
+    <p class="small mut">Honest test status: any FAIL, or tests not run, blocks every certified claim on this page. All-pass means QA-eligible only — loudness is still not a certified meter and true-peak is still a labelled estimate. Full measured tests live in the DAW Verify section; error log at page bottom.</p>
+    <div class="btnrow"><a class="btn" href="#dawZone">Open Verify section</a><a class="btn" href="#errorLogPanel">Open Error Log</a></div>
+  </div>
+</section>
 
 
   
@@ -696,6 +740,7 @@ section[id],#dawZone,#autoPanel{scroll-margin-top:150px}
     <div class="btnrow">
       <button class="btn primary" id="dlWav" type="button">⬇ Download mastered WAV · 48 kHz / 24-bit</button>
     </div>
+    <p class="small mut" id="exportGateNote">Empty-state gating: AUTO export stays disabled until a successful AUTO/ORCHESTRATE run. Mastered WAV export renders the current source (synthetic demo until you upload) and is labelled uncertified unless QA all-pass above.</p>
     <div class="status" id="exportStatus"></div>
   </section>
 
@@ -795,6 +840,22 @@ section[id],#dawZone,#autoPanel{scroll-margin-top:150px}
     </div>
     <pre id="errList" style="white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto;font-size:12px;opacity:.9">No errors logged.</pre>
   </section>
+<div id="shellBar" aria-label="Sticky transport and meter bridge">
+  <button class="playbtn" id="shellPlay" type="button" aria-label="Play or pause selected route">▶</button>
+  <label class="small mut">Route
+    <select id="shellRoute" aria-label="Transport route">
+      <option value="source" selected>Source track</option>
+      <option value="daw">DAW loop</option>
+    </select></label>
+  <span class="time grow" id="shellTime">0:00.0 / 0:00.0 · Source track transport</span>
+  <div class="shellmeters" aria-label="Meter bridge (mirrors source peak meters)">
+    <div><span class="micro">Peak L</span><div class="meterbar"><div class="meterfill" id="shellMeterL"></div></div></div>
+    <div><span class="micro">Peak R</span><div class="meterbar"><div class="meterfill" id="shellMeterR"></div></div></div>
+  </div>
+  <span class="readout grow" id="shellRead">corr — · glue GR —</span>
+  <button class="btn" id="shellABHold" type="button" aria-pressed="false">Hold A/B original</button>
+  <button class="btn" id="shellDeltaHold" type="button" aria-pressed="false">Hold Δ residual</button>
+</div>
 </div>
 <script src="qleebo-dsp.js"></script>
 <script>
@@ -2020,7 +2081,7 @@ $("dlWav").addEventListener("click",async e=>{
     if(!a){job.done("Export cancelled.");e.currentTarget.disabled=false;return;}
     job.done("Export ready.");
     const base=source.name.replace(/\.[^.]+$/,"").replace(/[^\w\- ]+/g,"").trim()||"qleebo";
-    download(encodeWav24(r.L,r.R,48000),base+" — QLEEBO master 48k24.wav");
+    download(encodeWav24(r.L,r.R,48000),base+" — QLEEBO master 48k24"+(document.body.dataset.qaCertified==="true"?"":" UNCERTIFIED")+".wav");
     renderStale=false; // fresh export measurement: next settings change must stale-label it
     setStatus("exportStatus",`Exported 48 kHz/24-bit WAV · measured ${fmt(a.lufs,1)} LUFS* · TP ${fmt(a.truePeakDb,2)} dBTP* · ceiling ${fmt(params.ceiling,1)} dBTP by named sinc TP estimator (radius 192, −0.30 dB margin) re-measure loop.`);
   }catch(err){setStatus("exportStatus","Export error: "+err.message);if(window.qleeboLogError)qleeboLogError("export","wav",err,"no file written; source unchanged")}
@@ -3385,6 +3446,7 @@ $("playBtn").onclick = () => {
   logEvent("transport", "play at " + bpm() + " BPM");
 };
 $("stopBtn").onclick = () => {
+  if(window.__shellDawPoll){clearInterval(window.__shellDawPoll);window.__shellDawPoll=null;}
   const wasPlaying = playing;
   playing = false; clearInterval(schedTimer); stepQueue.length = 0;
   stopScheduledVoices(); // silence kick/hat/bass/chords/click/fallback-lead already scheduled
@@ -3696,6 +3758,7 @@ TESTS.forEach(t => {
   testsEl.appendChild(d);
 });
 $("verifyBtn").onclick = async () => {
+  document.body.dataset.qaCertified="false";var _qg=document.getElementById("qaGate");if(_qg){_qg.textContent="QA running — certified claim blocked";_qg.className="pill fail";}
   $("verifyBtn").disabled = true;
   let passed = 0;
   for (const t of TESTS) {
@@ -3760,7 +3823,7 @@ logEvent("page", "QLEEBO unified workstation loaded");
     var blob=new Blob([wav],{type:'audio/wav'});
     var a=document.createElement('a');
     a.href=URL.createObjectURL(blob);
-    a.download='qleebo-auto-'+autoResult.preset+'-'+autoResult.sr+'hz.wav';
+    a.download='qleebo-auto-'+autoResult.preset+'-'+autoResult.sr+'hz'+(document.body.dataset.qaCertified==='true'?'':'-UNCERTIFIED')+'.wav';
     a.click(); setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
     statusEl.textContent='Exported AUTO WAV: 24-bit, '+autoResult.sr+
       ' Hz, preset '+autoResult.preset+'.';
@@ -3931,6 +3994,135 @@ logEvent("page", "QLEEBO unified workstation loaded");
   render();
 })();
 
+</script>
+<script>
+/* Instrument shell wiring: proxies real controls only, no fake state. */
+(function(){
+  var Q=window.QLEEBO_DSP; if(!Q||!Q.shellModePlan) return;
+  var $=function(id){return document.getElementById(id)};
+  /* modes */
+  function setMode(m){var plan=Q.shellModePlan(m);document.body.dataset.shellMode=plan.mode;
+    document.querySelectorAll("[data-shell-mode]").forEach(function(b){
+      var on=b.dataset.shellMode===plan.mode;b.classList.toggle("on",on);b.setAttribute("aria-pressed",String(on));});
+    try{localStorage.setItem("qleebo-shell-mode",plan.mode)}catch(e){}}
+  document.querySelectorAll("[data-shell-mode]").forEach(function(b){
+    b.addEventListener("click",function(){setMode(b.dataset.shellMode)});});
+  var saved="studio"; try{saved=localStorage.getItem("qleebo-shell-mode")||"studio"}catch(e){}
+  setMode(saved);
+  /* transport route: switching pauses the other transport (one route) */
+  var route=$("shellRoute");
+  function routeLabel(){return route.value==="daw"?"DAW loop transport (separate transport)":"Source track transport";}
+  function pauseSource(){var w=$("wsPlayBtn");if(w&&w.textContent.indexOf("❚")>=0)w.click();}
+  function clearPoll(){if(window.__shellDawPoll){clearInterval(window.__shellDawPoll);window.__shellDawPoll=null;}}
+  function stopDaw(){clearPoll();var s=$("stopBtn");if(s&&!s.disabled)s.click();}
+  $("shellPlay").addEventListener("click",function(){
+    if(route.value==="daw"){pauseSource();
+      var p=$("playBtn");
+      if(p&&p.classList.contains("on")){stopDaw();return;}
+      if(p&&p.disabled&&$("startBtn"))$("startBtn").click();
+      if(window.__shellDawPoll)clearInterval(window.__shellDawPoll);var tries=0,iv=setInterval(function(){tries++;if(route.value!=="daw"){clearInterval(iv);window.__shellDawPoll=null;return;}var q=$("playBtn");
+        if(q&&!q.disabled){clearInterval(iv);window.__shellDawPoll=null;if(!q.classList.contains("on"))q.click();}
+        else if(tries>40){clearInterval(iv);window.__shellDawPoll=null;}},100);window.__shellDawPoll=iv;
+    } else {stopDaw();var w=$("wsPlayBtn");if(w)w.click();}
+  });
+  route.addEventListener("change",function(){clearPoll();
+    if(route.value==="daw")pauseSource();else stopDaw();
+    $("shellRead").textContent=routeLabel();});
+  /* A/B + delta hold: active-flagged, restores prior monitor mode */
+  var holdStack=[],holdOrig=null;
+  function hold(el,mode){if(!el)return;var id=el.id;var active=false;
+    function on(e){if(active)return;e.preventDefault();active=true;
+      el.setAttribute("aria-pressed","true");
+      var cur=document.querySelector("[data-mode].on");
+      if(!holdStack.length)holdOrig=cur?cur.dataset.mode:"proc";holdStack.push({id:id,mode:mode});
+      var b=document.querySelector('[data-mode="'+mode+'"]');if(b)b.click();}
+    function off(){if(!active)return;active=false;el.setAttribute("aria-pressed","false");
+      var i=holdStack.map(function(h){return h.id}).lastIndexOf(id);
+      if(i>=0)holdStack.splice(i,1);
+      var target=holdStack.length?holdStack[holdStack.length-1].mode:(holdOrig||"proc");
+      if(!holdStack.length)holdOrig=null;
+      var b=document.querySelector('[data-mode="'+target+'"]');if(b)b.click();}
+    el.addEventListener("pointerdown",on);el.addEventListener("pointerup",off);
+    el.addEventListener("pointerleave",off);el.addEventListener("pointercancel",off);
+    el.addEventListener("keydown",function(e){if(e.key===" "||e.key==="Enter")on(e)});
+    el.addEventListener("keyup",function(e){if(e.key===" "||e.key==="Enter")off()});
+  }
+  hold($("shellABHold"),"bypass"); hold($("shellDeltaHold"),"resid");
+  /* meter/time/readout bridge, throttled mirror of real meters */
+  var last=0;
+  function bridge(ts){requestAnimationFrame(bridge);if(document.hidden)return;
+    if(ts-last<100)return;last=ts;
+    var mL=$("mL"),mR=$("mR");
+    if(mL)$("shellMeterL").style.width=mL.style.width||"0%";
+    if(mR)$("shellMeterR").style.width=mR.style.width||"0%";
+    var lr=$("liveRead");
+    if(route.value==="daw"){$("shellTime").textContent="bar.beat "+($("barBeat")?$("barBeat").textContent:"–")+" · "+routeLabel()+" · meters: source pre-master";
+      var pb=$("playBtn");$("shellPlay").textContent=pb&&pb.classList.contains("on")?"■":"▶";
+      if(lr)$("shellRead").textContent="DAW route · "+lr.textContent;}
+    else{$("shellTime").textContent=($("tCur")?$("tCur").textContent:"0:00.0")+" / "+
+      ($("tDur")?$("tDur").textContent:"0:00.0")+" · "+routeLabel();
+      if(lr)$("shellRead").textContent=lr.textContent;
+      var w=$("wsPlayBtn"); if(w)$("shellPlay").textContent=w.textContent;}
+    var gr=$("chainGlueGr"); if(gr&&lr){var m=/GR\s+(-?[\d.]+)/.exec(lr.textContent);
+      gr.textContent=m?("GR "+m[1]+" dB (live)"):"GR — (play source)";}
+    refreshDiff();
+  }
+  /* chain strip with real neutral-value bypass */
+  var prior={};
+  function ctl(k){return $("ctl-"+k)}
+  function setCtl(k,v){var el=ctl(k);if(!el)return;el.value=v;
+    el.dispatchEvent(new Event("input",{bubbles:true}));}
+  var strip=$("chainStrip");
+  Q.chainNodePlan().forEach(function(n){
+    var d=document.createElement("div");d.className="chainnode";d.id="chain-"+n.id;
+    var extra=n.id==="glue"?'<span id="chainGlueGr">GR — (play source)</span>':
+      n.id==="source"?'<span>upload / demo</span>':n.id==="export"?'<span>48k/24-bit WAV</span>':'';
+    d.innerHTML="<b>"+n.label+"</b><span>bypass: "+n.bypassKind+"</span>"+extra;
+    if(n.keys.length){var b=document.createElement("button");b.type="button";b.className="btn small";
+      b.textContent="Bypass";b.setAttribute("aria-pressed","false");
+      b.addEventListener("click",function(){
+        if(prior[n.id]){Object.keys(prior[n.id]).forEach(function(k){setCtl(k,prior[n.id][k])});
+          delete prior[n.id];d.classList.remove("off");b.textContent="Bypass";b.setAttribute("aria-pressed","false");}
+        else{prior[n.id]={};n.keys.forEach(function(k){var el=ctl(k);prior[n.id][k]=el?parseFloat(el.value):0;
+            setCtl(k,n.neutral[k]);});
+          d.classList.add("off");b.textContent="Re-engage";b.setAttribute("aria-pressed","true");}
+      });d.appendChild(b);}
+    strip.appendChild(d);
+  });
+  /* QA gate: observe real verify summary, FAIL blocks certified */
+  function refreshQa(){var s=$("verifySummary"),g=$("qaGate");if(!g)return;
+    var m=s?/(\d+)\/(\d+)/.exec(s.textContent):null;
+    var gate=Q.qaCertificationGate(m?{passed:+m[1],total:+m[2]}:null);
+    g.textContent=gate.label+(m?(" · "+m[1]+"/"+m[2]):" · not run");
+    g.className="pill "+(gate.certified?"pass":"fail");g.id="qaGate";document.body.dataset.qaCertified=String(gate.certified);}
+  if($("verifySummary"))new MutationObserver(refreshQa).observe($("verifySummary"),
+    {childList:true,characterData:true,subtree:true});
+  refreshQa();
+  $("qaRun").addEventListener("click",function(){document.body.dataset.qaCertified="false";var g=$("qaGate");if(g){g.textContent="QA running — certified claim blocked";g.className="pill fail";}var v=$("verifyBtn");if(v)v.click();});
+  /* AI diff snapshot accept/reject over real parameter controls */
+  var snap=null;
+  function readParams(){var o={};document.querySelectorAll('[id^="ctl-"]').forEach(function(el){
+    o[el.id.slice(4)]=parseFloat(el.value);});return o;}
+  function takeSnap(){snap=readParams();refreshDiff(true);}
+  function refreshDiff(force){var r=$("aiDiffRead");if(!r)return;
+    if(!snap){if(force)r.textContent="Snapshot taken — no changes yet.";return;}
+    var d=Q.aiDiffPlan(snap,readParams());
+    $("aiAccept").disabled=!d.length;$("aiReject").disabled=!d.length;
+    r.textContent=d.length?d.map(function(v){return v.key+" "+v.before+" → "+v.after+
+      " (Δ "+(v.delta>0?"+":"")+v.delta.toFixed(2)+")";}).join(" · ")
+      :"Snapshot active — no parameter changes yet.";}
+  $("aiSnapshot").addEventListener("click",takeSnap);
+  ["perfectBtn","autoBtn","autoOrchBtn"].forEach(function(id){var b=$(id);
+    if(b)b.addEventListener("click",takeSnap,true);});
+  $("aiAccept").addEventListener("click",function(){snap=readParams();refreshDiff(true);
+    $("aiDiffRead").textContent="Accepted — snapshot updated to current parameters.";});
+  $("aiReject").addEventListener("click",function(){if(!snap)return;
+    prior={};document.querySelectorAll(".chainnode.off").forEach(function(d){d.classList.remove("off");
+      var b=d.querySelector("button");if(b){b.textContent="Bypass";b.setAttribute("aria-pressed","false");}});
+    Object.keys(snap).forEach(function(k){setCtl(k,snap[k])});refreshDiff(true);
+    $("aiDiffRead").textContent="Rejected — snapshot parameters restored.";});
+  requestAnimationFrame(bridge);
+})();
 </script>
 </body>
 </html>
