@@ -186,7 +186,7 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
 <div class="wrap">
 <div class="wrap">
 
-  <div id="newBanner" role="status"><b>NEW 2026-12-16:</b> AUTO MIX + MASTER and AUTO ORCHESTRATE now run chunked async with visible progress + cancel (chunked, progress + cancel), exact BS.1770 loudness, dynamic EQ + sidechain + mastering comp + FDN space in ORCHESTRATE. In the AUTO card below: FFT 2048/4096 selector with real bin/latency labels, reference-track slot with amount + visible proposals now merged into the AUTO render (quality-gate revert, slot-absent bit-identical), spectral repair + noise gate + de-reverb AUTO stage (quality-gated only-improving, noise-add off by default) with a visible stage checklist, a per-band sidechain dynamic EQ panel (external stem or honest no-sidechain), a visible 24-band node/GR strip under the spectrum (section 04; GR only from measured dynamic runs, static gain never relabelled GR), measured kick/bass/mids/highs correlation, sidechain (Punch) + FDN (Space) lines in the AUTO stage checklist, a PERFECT candidate winner/reasons checklist (only-improving; no winner = identity, nothing applied), and a timbre readout at the selected FFT size (pink corridor ±3 dB, 4000 log-band geometry). If buttons look stale, hard-refresh (Ctrl+F5) — Pages cache is ~10 min.</div>
+  <div id="newBanner" role="status"><b>NEW 2026-12-17:</b> vocal / repair readiness panel in the AUTO card (measured sibilance proxy + repair stage state on your track, chunked). <b>2026-12-16:</b> AUTO MIX + MASTER and AUTO ORCHESTRATE now run chunked async with visible progress + cancel (chunked, progress + cancel), exact BS.1770 loudness, dynamic EQ + sidechain + mastering comp + FDN space in ORCHESTRATE. In the AUTO card below: FFT 2048/4096 selector with real bin/latency labels, reference-track slot with amount + visible proposals now merged into the AUTO render (quality-gate revert, slot-absent bit-identical), spectral repair + noise gate + de-reverb AUTO stage (quality-gated only-improving, noise-add off by default) with a visible stage checklist, a per-band sidechain dynamic EQ panel (external stem or honest no-sidechain), a visible 24-band node/GR strip under the spectrum (section 04; GR only from measured dynamic runs, static gain never relabelled GR), measured kick/bass/mids/highs correlation, sidechain (Punch) + FDN (Space) lines in the AUTO stage checklist, a PERFECT candidate winner/reasons checklist (only-improving; no winner = identity, nothing applied), and a timbre readout at the selected FFT size (pink corridor ±3 dB, 4000 log-band geometry). If buttons look stale, hard-refresh (Ctrl+F5) — Pages cache is ~10 min.</div>
   <header class="hero">
     <div class="micro">QLEEBO OZONE · Web test surface · Native VST3 in build</div>
     <h1>All-in-One<br><span class="g">Automatic Dynamic Workstation</span></h1>
@@ -748,6 +748,9 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
         <button id="scAuditionBtn" class="small" type="button" disabled>Audition result (monitor only)</button>
         <button id="scCancelBtn" class="small" type="button" disabled>Cancel</button>
         <p class="note" id="scRead" role="status">Not run yet. Latency 0 samples. Solo/SC-listen are monitor-only and excluded from export.</p></div>
+      <div class="ctl"><label>Vocal / repair readiness — measured on your track</label>
+        <button id="vocalBtn" class="small" type="button">Measure vocal sibilance + repair readiness (loudest 8 s, chunked)</button>
+        <p class="note" id="vocalRead" role="status">Not measured yet. Sibilance is a measured proxy (&ge;4 kHz energy ratio — no vocal detector on this page, no stem separation claimed); the vocal cleaner itself is native-core, AUTO de-ess engages above ratio 0.15. Repair = the spectral repair + noise gate + de-reverb AUTO stage above (quality-gated only-improving, clean material bit-identical).</p></div>
     </div>
     <div class="lab" style="margin-top:12px" id="scDynPanel" aria-label="Sidechain dynamic EQ panel">
 <div class="ctl sc-band" data-band="0"><label>Band 1 · 60 Hz dynamic EQ</label>
@@ -875,7 +878,7 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
     <h2>Where the native plugin stands</h2>
     <p class="small mut">This page is the live test surface. The real product — a clean-room native Windows VST3 for
     FL Studio — is built in verified hourly cycles, 24/7 until <b>22 Dec 2026, 04:48 CET</b>.
-    Verified state as of <b>2026-12-16</b>: native test suite <b>276 passed, 0 failed</b> (tests/test_main.cpp, sections 1–37 + registry pins; host-adapter registry <b>352 params</b>).</p>
+    Verified state as of <b>2026-12-17</b>: native test suite <b>276 passed, 0 failed</b> (tests/test_main.cpp, sections 1–37 + registry pins; host-adapter registry <b>352 params</b>); CLI sidechain dynamic EQ oracle <b>436/436</b> (internal-source only — external sidechain WAV input still owed, never presented as external); hostile hardening cycles green (dynamic EQ / imager / vocal / pink reset+copy-fork). No VST3/Windows/FL proof yet — Manager PC retest is the deciding gate.</p>
     <div class="steps">
       <div class="step"><div class="n">PHASE 1 · CORE CHAIN</div><h4>Mastering core <span class="tag">✓ 24/24</span></h4>
         <p>Trim, mono-maker, EQ, glue, ADAA tanh saturation, true-peak limiter. Ceiling never exceeded on adversarial
@@ -4571,6 +4574,25 @@ $("timbreBtn").addEventListener("click",function(){
     var worst=t.bands.reduce(function(a,b){return Math.abs(b.devDb)>Math.abs(a.devDb)?b:a;});
     $("timbreRead").textContent="Timbre FFT "+t.fftSize+" @ "+src.sr+" Hz (loudest 8 s, "+t.frames+" frames, bin "+t.binWidthHz.toFixed(2)+" Hz): pink corridor \u00b13 dB — RMS deviation "+t.pinkCorridor.rmsDevDb.toFixed(2)+" dB, median |dev| "+t.pinkCorridor.medianAbsDevDb.toFixed(2)+" dB, within corridor "+Math.round(t.pinkCorridor.withinFraction*100)+"% of 20 third-octave bands, slope "+t.pinkCorridor.slopeDbOct.toFixed(2)+" dB/oct (pink \u22123.01, corridor not law), worst band "+Math.round(worst.fc)+" Hz "+(worst.devDb>=0?"+":"")+worst.devDb.toFixed(1)+" dB, centroid "+Math.round(t.centroidHz)+" Hz. 4000 log bands 20 Hz\u201320 kHz addressing grid: effective "+t.geometry.effectiveBands+" (\u22651 bin wide), occupied "+t.geometry.occupiedBands+" at FFT "+t.fftSize+".";
   }catch(e){ err("timbre",e,"previous readout kept"); $("timbreRead").textContent="Timbre readout failed: "+e.message; }
+});
+/* Vocal/repair readiness: measured proxy only, chunked, silence honest */
+$("vocalBtn").addEventListener("click",async function(){
+  var btn=$("vocalBtn"); btn.disabled=true;
+  try{
+    var src=source(); if(!src) throw new Error("no source loaded");
+    $("vocalRead").textContent="Measuring vocal sibilance + repair readiness (chunked)\u2026";
+    var ex=window.QLEEBO_UNIFIED.excerpt(src,8);
+    var a=await Q.autoAnalyseAsync(ex.L,ex.R,src.sr,{budgetMs:12});
+    if(!a) throw new Error("analysis cancelled");
+    if(a.lufs===null){ $("vocalRead").textContent="Vocal/repair: silence / no measurable signal on the loudest 8 s \u2014 no values invented. AUTO de-ess and repair have nothing to engage on."; return; }
+    var sib=a.sibilanceRatio, repairOn=document.getElementById("spectralRepairToggle").checked;
+    $("vocalRead").textContent="Vocal/repair (loudest 8 s @ "+src.sr+" Hz): sibilance ratio "+sib.toFixed(3)+
+      " (proxy: \u22654 kHz energy ratio, no vocal detector on this page) \u2014 AUTO de-ess "+(sib>0.15?"ENGAGES (>0.15)":"stays off (\u22640.15)")+
+      "; crest "+(a.crestDb===null?"\u2014":a.crestDb.toFixed(1)+" dB")+", correlation "+(a.correlation===null?"\u2014":a.correlation.toFixed(3))+
+      ". Spectral repair stage is "+(repairOn?"ON (quality-gated only-improving in AUTO; clean material bit-identical)":"OFF (toggle above; AUTO runs without it)")+
+      ". Vocal cleaner (de-ess/resonance/presence nodes) is native-core only \u2014 this panel measures, it does not fake the cleaner in the browser.";
+  }catch(e){ err("vocal",e,"previous readout kept"); $("vocalRead").textContent="Vocal/repair measure failed: "+e.message; }
+  finally{ btn.disabled=false; }
 });
 /* Reference slot */
 $("refAmount").addEventListener("input",function(){$("o-refAmount").textContent=$("refAmount").value+"%";});
