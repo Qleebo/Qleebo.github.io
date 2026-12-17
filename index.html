@@ -186,7 +186,7 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
 <div class="wrap">
 <div class="wrap">
 
-  <div id="newBanner" role="status"><b>NEW 2026-12-17:</b> vocal / repair readiness panel in the AUTO card (measured sibilance proxy + repair stage state on your track, chunked). <b>🎛 SIDECHAIN DYNAMIC EQ</b> is in the AUTO card below — <a href="#scDynPanel" style="color:inherit;text-decoration:underline">jump straight to the 4-band panel</a> (sticky-nav “Sidechain dynamic EQ” too), now with a demo kick key so external bands duck with no stem upload, editable freq/Q per band, and a measured peak-duck bar chart. <b>2026-12-16:</b> AUTO MIX + MASTER and AUTO ORCHESTRATE now run chunked async with visible progress + cancel (chunked, progress + cancel), exact BS.1770 loudness, dynamic EQ + sidechain + mastering comp + FDN space in ORCHESTRATE. In the AUTO card below: FFT 2048/4096 selector with real bin/latency labels, reference-track slot with amount + visible proposals now merged into the AUTO render (quality-gate revert, slot-absent bit-identical), spectral repair + noise gate + de-reverb AUTO stage (quality-gated only-improving, noise-add off by default) with a visible stage checklist, a per-band sidechain dynamic EQ panel (external stem or honest no-sidechain), a visible 24-band node/GR strip under the spectrum (section 04; GR only from measured dynamic runs, static gain never relabelled GR), measured kick/bass/mids/highs correlation, sidechain (Punch) + FDN (Space) lines in the AUTO stage checklist, a PERFECT candidate winner/reasons checklist (only-improving; no winner = identity, nothing applied), and a timbre readout at the selected FFT size (pink corridor ±3 dB, 4000 log-band geometry). If buttons look stale, hard-refresh (Ctrl+F5) — Pages cache is ~10 min.</div>
+  <div id="newBanner" role="status"><b>NEW 2026-12-17: ⭐ AUTO OPTIMAL — one button, strict hierarchy [0] trim/DC → [1] repair → [2] phase/mono bass → [3] corrective EQ + removal compensation → [4] saturation → [5] dynamics/SIDECHAIN DYNAMIC EQ → [6] width/reverb → [7] glue + true-peak ceiling.</b> Every stage measured before/after in the move log; a tier-invariant violation reverts that stage and blocks later moves; final output must beat-or-match the identity baseline or the baseline wins. Progress + cancel, A/B loudness-matched audition, same audition/export as AUTO. Default optimal settings are the page defaults (Streaming −14 LUFS / −1 dBTP, strength 100%, repair on, noise-add off, compensation on). <a href="#autoOptimalBtn" style="color:inherit;text-decoration:underline">Jump to AUTO OPTIMAL in the AUTO card</a>. Also: <b>External sidechain WAV input</b> is labelled in the AUTO card (upload a kick/bass/vocal WAV stem; external bands duck from it, aligned from 0:00) and a <b>REMOVAL COMPENSATION — 30 Hz sub / 16 kHz air</b> panel sits beside it: removing 30 Hz adds measured 60/90 Hz mono-safe harmonics, removing 16 kHz adds measured 8–12 kHz brightness, no removal = no invention. Standalone panel is audition/monitor; the same compensation now also runs inside AUTO OPTIMAL stage [3], quality-gated, and reaches its export when accepted. Also: vocal / repair readiness panel in the AUTO card (measured sibilance proxy + repair stage state on your track, chunked). <b>🎛 SIDECHAIN DYNAMIC EQ</b> is in the AUTO card below — <a href="#scDynPanel" style="color:inherit;text-decoration:underline">jump straight to the 4-band panel</a> (sticky-nav “Sidechain dynamic EQ” too), now with a demo kick key so external bands duck with no stem upload, editable freq/Q per band, and a measured peak-duck bar chart. <b>2026-12-16:</b> AUTO MIX + MASTER and AUTO ORCHESTRATE now run chunked async with visible progress + cancel (chunked, progress + cancel), exact BS.1770 loudness, dynamic EQ + sidechain + mastering comp + FDN space in ORCHESTRATE. In the AUTO card below: FFT 2048/4096 selector with real bin/latency labels, reference-track slot with amount + visible proposals now merged into the AUTO render (quality-gate revert, slot-absent bit-identical), spectral repair + noise gate + de-reverb AUTO stage (quality-gated only-improving, noise-add off by default) with a visible stage checklist, a per-band sidechain dynamic EQ panel (external stem or honest no-sidechain), a visible 24-band node/GR strip under the spectrum (section 04; GR only from measured dynamic runs, static gain never relabelled GR), measured kick/bass/mids/highs correlation, sidechain (Punch) + FDN (Space) lines in the AUTO stage checklist, a PERFECT candidate winner/reasons checklist (only-improving; no winner = identity, nothing applied), and a timbre readout at the selected FFT size (pink corridor ±3 dB, 4000 log-band geometry). If buttons look stale, hard-refresh (Ctrl+F5) — Pages cache is ~10 min.</div>
   <header class="hero">
     <div class="micro">QLEEBO OZONE · Web test surface · Native VST3 in build</div>
     <h1>All-in-One<br><span class="g">Automatic Dynamic Workstation</span></h1>
@@ -692,6 +692,17 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
         <label>Space <output id="o-mSpace">20%</output></label>
         <input type="range" id="mSpace" min="0" max="100" value="20"></div>
       <div class="ctl"><label>Run AUTO on your uploaded track (loudest 8 s excerpt) — synthetic demo stems until you upload</label>
+        <button id="autoOptimalBtn" class="primary" style="width:100%;font-size:18px;padding:14px">⭐ AUTO OPTIMAL — one button, hierarchy [0]→[7]</button>
+        <p class="note"><b>Default optimal</b> = page defaults: Streaming −14 LUFS / −1 dBTP, strength 100%, Warmth 40 / Air 30 / Punch 30 / Space 20, spectral repair on, noise-add off, removal compensation on (toggles below). Strict order: [0] trim/DC → [1] repair → [2] phase/stereo/mono bass → [3] corrective EQ + reference + removal compensation → [4] saturation → [5] dynamics/sidechain (external stem/demo key if loaded, else internal-derived, labelled) → [6] width/reverb → [7] glue + loudness + true-peak ceiling last (TPDF dither at 24-bit export). Each stage is measured before/after; tier-invariant violation = that stage reverted bit-identical and later moves blocked by the same floors. Final must beat-or-match the [0]+loudness+ceiling identity baseline, else baseline wins. Loudest 8 s excerpt of your upload (synthetic demo until you upload), chunked progress + cancel, result feeds the same audition/export below.</p>
+        <div class="progwrap" id="autoOptimalProgWrap"><div class="progbar"><i id="autoOptimalProgBar"></i></div>
+        <p class="note" id="autoOptimalProgText" role="status">AUTO OPTIMAL idle.</p>
+        <button id="autoOptimalCancelBtn" class="small" disabled>Cancel AUTO OPTIMAL</button></div>
+        <div class="row" style="margin-top:8px">
+          <button id="abOriginalBtn" class="small" disabled>▶ A — original (loudness-matched)</button>
+          <button id="abOptimalBtn" class="small" disabled>▶ B — AUTO OPTIMAL (loudness-matched)</button>
+        </div>
+        <p class="note" id="autoOptimalRead" role="status">No AUTO OPTIMAL run yet — A/B loudness match is measured after a run (attenuate-louder-only, no clip invention).</p>
+        <hr>
         <button id="autoBtn" class="primary" style="width:100%">▶ AUTO MIX + MASTER</button>
         <div class="progwrap" id="autoProgWrap"><div class="progbar"><i id="autoProgBar"></i></div>
         <p class="note" id="autoProgText" role="status">AUTO idle.</p>
@@ -700,7 +711,7 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
           <button id="autoAuditionBtn" class="small" disabled>▶ Audition AUTO output</button>
           <button id="autoExportBtn" class="small" disabled>Export AUTO WAV (24-bit)</button>
         </div>
-        <p class="note" id="autoGateNote">Audition/export are disabled until a successful AUTO or ORCHESTRATE run finishes (they enable only then, and disable again while a run is in progress or after a failure/cancel). Audition auto-starts audio if needed. They are enabled only after a successful run and use that
+        <p class="note" id="autoGateNote">Audition/export are disabled until a successful AUTO OPTIMAL, AUTO or ORCHESTRATE run finishes (they enable only then, and disable again while a run is in progress or after a failure/cancel). Audition auto-starts audio if needed. They are enabled only after a successful run and use that
         run's actual result audio — audition plays it direct to the
         output bus, bypassing the master chain so you hear the exported signal, not a
         re-processed one. A failed run clears the previous result and disables both.</p>
@@ -747,8 +758,8 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
         <p class="note" id="refRead" role="status">No reference loaded — AUTO runs without a reference target, nothing invented.</p>
         <pre class="log" id="refProposals">— no reference proposals yet —</pre>
         <p class="note">Proposals come from referenceMatchProposal via referenceProposalScaled (bounded: 50% of band difference, boost cap +2 dB, cut cap −3 dB, × amount). These proposals are merged into the AUTO render (AUTO MIX + MASTER and AUTO ORCHESTRATE) at the amount above: loudness-neutralised shape EQ, quality-gate revert to bit-identical if measured shape distance does not improve, ceiling re-enforced last. No reference loaded or amount 0 = AUTO bit-identical to slot-absent. Analyse first, then run AUTO.</p></div>
-      <div class="ctl"><label>External sidechain stem (kick/bass/vocal…)</label>
-        <input type="file" id="scStemIn" accept="audio/*,.wav,.mp3,.flac,.m4a,.ogg">
+      <div class="ctl"><label>🎛 External sidechain WAV input — stem file (kick/bass/vocal… WAV/MP3/FLAC)</label>
+        <input type="file" id="scStemIn" accept=".wav,audio/*,.mp3,.flac,.m4a,.ogg">
         <p class="note" id="scStemRead" role="status">no sidechain stem loaded — external bands will show “no sidechain” and duck exactly 0 dB (never silently internal).</p>
         <button id="scDemoKeyBtn" class="small" type="button" aria-pressed="false" style="width:100%">🥁 Use demo kick key (generated 120 BPM kick pulse — demo only, not your stem)</button>
         <button id="scRunBtn" class="primary" type="button" style="width:100%">▶ Run sidechain dynamic EQ (first 8 s, chunked)</button>
@@ -758,6 +769,12 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
       <div class="ctl"><label>Vocal / repair readiness — measured on your track</label>
         <button id="vocalBtn" class="small" type="button">Measure vocal sibilance + repair readiness (loudest 8 s, chunked)</button>
         <p class="note" id="vocalRead" role="status">Not measured yet. Sibilance is a measured proxy (&ge;4 kHz energy ratio — no vocal detector on this page, no stem separation claimed); the vocal cleaner itself is native-core, AUTO de-ess engages above ratio 0.15. Repair = the spectral repair + noise gate + de-reverb AUTO stage above (quality-gated only-improving, clean material bit-identical).</p></div>
+      <div class="ctl"><label>🔊 REMOVAL COMPENSATION — 30 Hz sub / 16 kHz air</label>
+        <label><input type="checkbox" id="remSubOn" checked> Remove 30 Hz sub → compensate 60/90 Hz harmonics (mono-safe dual-mono)</label>
+        <label><input type="checkbox" id="remAirOn" checked> Remove 16 kHz air → compensate 8–12 kHz brightness (exciter from 3 kHz+ body, alias-guarded)</label>
+        <button id="remCompRunBtn" class="primary" type="button" style="width:100%">▶ Run removal compensation (first 8 s)</button>
+        <button id="remCompAuditionBtn" class="small" type="button" disabled>Audition result (monitor only)</button>
+        <p class="note" id="remCompRead" role="status">Not run yet. Measured removed vs compensated band RMS will show here — no fake meters. No removal = no invention (compensation gain is gated by measured removed-band energy, capped +6 dB). Minimum-phase, latency 0. Standalone panel audition is monitor-only; AUTO OPTIMAL stage [3] runs the same compensation quality-gated into its audition/export.</p></div>
     </div>
     <div id="scDynHead" style="margin-top:18px;border-top:2px solid var(--cyan,#3ee6ff);padding-top:10px">
       <h3 style="font-size:24px;margin:0">🎛 SIDECHAIN DYNAMIC EQ — 4 bands</h3>
@@ -899,7 +916,7 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
     <h2>Where the native plugin stands</h2>
     <p class="small mut">This page is the live test surface. The real product — a clean-room native Windows VST3 for
     FL Studio — is built in verified hourly cycles, 24/7 until <b>22 Dec 2026, 04:48 CET</b>.
-    Verified state as of <b>2026-12-17</b>: native test suite <b>276 passed, 0 failed</b> (tests/test_main.cpp, sections 1–37 + registry pins; host-adapter registry <b>352 params</b>); CLI sidechain dynamic EQ oracle <b>436/436</b> (internal-source only — external sidechain WAV input still owed, never presented as external); hostile hardening cycles green (dynamic EQ / imager / vocal / pink reset+copy-fork). No VST3/Windows/FL proof yet — Manager PC retest is the deciding gate.</p>
+    Verified state as of <b>2026-12-17</b>: native test suite <b>276 passed, 0 failed</b> (tests/test_main.cpp, sections 1–37 + registry pins; host-adapter registry <b>352 params</b>); CLI oracle <b>452/452</b> incl. external sidechain WAV input (<b>--sidechain-wav</b>, mono/stereo, SRC-aligned rate, measured peak duck, silent key duck exactly 0) and removal-compensation module 30 Hz/16 kHz <b>36/36</b> native + <b>21/21</b> web (audition only, not in AUTO/PERFECT export yet); hostile hardening cycles green (dynamic EQ / imager / vocal / pink reset+copy-fork). No VST3/Windows/FL proof yet — Manager PC retest is the deciding gate.</p>
     <div class="steps">
       <div class="step"><div class="n">PHASE 1 · CORE CHAIN</div><h4>Mastering core <span class="tag">✓ 24/24</span></h4>
         <p>Trim, mono-maker, EQ, glue, ADAA tanh saturation, true-peak limiter. Ceiling never exceeded on adversarial
@@ -4341,6 +4358,112 @@ window.renderAutoStageChecklist=function(stages){
       logEvent('auto','AUTO orchestration failed: '+(err&&err.message?err.message:String(err)));
     }finally{ orchBtn.disabled=false; btn.disabled=false; if(orchCancel) orchCancel.disabled=true; }
   });
+  /* AUTO OPTIMAL one-button wiring: strict hierarchy in qleebo-dsp.js
+     autoOptimalAsync; result feeds same audition/export; A/B matched. */
+  var optBtn=document.getElementById('autoOptimalBtn');
+  var optCancel=document.getElementById('autoOptimalCancelBtn');
+  var optCancelled=false, optAB=null;
+  if(optCancel) optCancel.addEventListener('click',function(){optCancelled=true;});
+  function playAB(which){
+    if(!optAB){ statusEl.textContent='Run AUTO OPTIMAL first — no A/B to audition.'; return; }
+    (async function(){
+      if(!ctx){ try{ await startAudio(); }catch(e){ statusEl.textContent='Audio start failed: '+e.message; return; } }
+      if(!ctx) return;
+      if(ctx.state==='suspended'){ try{ await ctx.resume(); }catch(e){} }
+      var L=which==='A'?optAB.aL:optAB.bL, R=which==='A'?optAB.aR:optAB.bR;
+      var buf=ctx.createBuffer(2,L.length,optAB.sr);
+      buf.copyToChannel(Float32Array.from(L),0); buf.copyToChannel(Float32Array.from(R),1);
+      var src=ctx.createBufferSource(); src.buffer=buf;
+      var fade=ctx.createGain(); fade.gain.value=0;
+      src.connect(fade); fade.connect(nodes.outBus);
+      var t=ctx.currentTime, dur=L.length/optAB.sr;
+      src.start(t); window.rampGain20(fade.gain,1,t);
+      if(dur>0.04)window.rampGain20(fade.gain,0,t+dur-0.02);
+      statusEl.textContent='Auditioning '+which+' ('+(which==='A'?'original':'AUTO OPTIMAL')+
+        ', loudness-matched at '+(optAB.matchedLufs==null?'n/a':optAB.matchedLufs.toFixed(2))+
+        ' LUFS, delta '+(optAB.deltaLu==null?'n/a':optAB.deltaLu.toFixed(3))+' LU) direct to output bus.';
+      logEvent('auto','A/B audition '+which+' loudness-matched');
+    })();
+  }
+  var abA=document.getElementById('abOriginalBtn'), abB=document.getElementById('abOptimalBtn');
+  if(abA)abA.addEventListener('click',function(){playAB('A');});
+  if(abB)abB.addEventListener('click',function(){playAB('B');});
+  if(optBtn) optBtn.addEventListener('click',async function(){
+    var Q=window.QLEEBO_DSP, sr=22050;
+    var preset=document.getElementById('autoPreset').value;
+    var pt=document.getElementById('autoOptimalProgText'), pb=document.getElementById('autoOptimalProgBar');
+    var read=document.getElementById('autoOptimalRead');
+    optCancelled=false; optBtn.disabled=true; btn.disabled=true;
+    var ob=document.getElementById('autoOrchBtn'); if(ob)ob.disabled=true;
+    if(optCancel)optCancel.disabled=false;
+    if(abA)abA.disabled=true; if(abB)abB.disabled=true; optAB=null;
+    setAutoResult(null,0,null);
+    if(pb)pb.style.width='0%'; if(pt)pt.textContent='AUTO OPTIMAL starting… 0% [0] trim/DC';
+    try{
+      var up=window.QLEEBO_UNIFIED&&QLEEBO_UNIFIED.unifiedSource();
+      var L,R,srcLabel;
+      if(up){ var ex=QLEEBO_UNIFIED.excerpt(up,8); sr=up.sr;
+        L=Float64Array.from(ex.L); R=Float64Array.from(ex.R);
+        srcLabel='your uploaded track "'+up.name+'" (loudest 8 s excerpt, single stem)';
+      }else{
+        var N=sr; L=new Float64Array(N); R=new Float64Array(N);
+        for(var i=0;i<N;i++){ var t=i/sr, beat=(t*124/60)%1;
+          var v=0.35*Math.sin(2*Math.PI*55*t)*Math.exp(-beat*8)+0.2*Math.sin(2*Math.PI*440*t)+
+            0.07*Math.sin(2*Math.PI*3200*t)+0.06*Math.sin(2*Math.PI*6500*t);
+          L[i]=v; R[i]=v*0.95; }
+        srcLabel='synthetic demo';
+      }
+      var sc=window.QLEEBO_SC_STEM?QLEEBO_SC_STEM.get(L.length,sr):null;
+      var r=await Q.autoOptimalAsync(L,R,sr,{preset:preset,
+        bpm:(parseFloat(document.getElementById('bpm').value)||124),
+        strength:document.getElementById('autoStrength').value/100, seed:42, budgetMs:4,
+        reference:(window.QLEEBO_REFERENCE_SLOT&&QLEEBO_REFERENCE_SLOT.get())||null,
+        spectralRepair:document.getElementById('spectralRepairToggle').checked,
+        noiseAdd:document.getElementById('noiseAddToggle').checked,
+        compensation:{sub:document.getElementById('remSubOn').checked,
+                      air:document.getElementById('remAirOn').checked},
+        sidechainL:sc?sc.L:null, sidechainR:sc?sc.R:null,
+        macros:{warmth:document.getElementById('mWarmth').value/100,air:document.getElementById('mAir').value/100,
+                punch:document.getElementById('mPunch').value/100,space:document.getElementById('mSpace').value/100},
+        isCancelled:function(){return optCancelled;},
+        onProgress:(function(){var last=-1;return function(f){var pct=Math.round(f*100);
+          if(pct!==last){last=pct;if(pb)pb.style.width=pct+'%';
+            if(pt)pt.textContent='AUTO OPTIMAL running… '+pct+'% (hierarchy [0]→[7], chunked async, Cancel works)';}};})()});
+      if(!r){ if(pt)pt.textContent='AUTO OPTIMAL cancelled — no output kept; audition/export disabled.';
+        read.textContent='Cancelled — no AUTO OPTIMAL output, no A/B.'; setAutoResult(null,0,null); return; }
+      if(pb)pb.style.width='100%'; if(pt)pt.textContent='AUTO OPTIMAL done 100%.';
+      setAutoResult(r,sr,preset);
+      optAB=r.ab?{aL:r.ab.aL,aR:r.ab.aR,bL:r.ab.bL,bR:r.ab.bR,sr:sr,
+        matchedLufs:r.ab.matchedLufs,deltaLu:r.ab.deltaLu}:null;
+      if(abA)abA.disabled=!optAB; if(abB)abB.disabled=!optAB;
+      document.getElementById('autoMoves').textContent=r.moves.map(function(m){return m.move;}).join('\n');
+      renderAutoStageChecklist(r.stages);
+      read.textContent='AUTO OPTIMAL '+(r.winner==='optimal'?'chain kept (only-improving)':'baseline won — chain reverted, see move log')+
+        ' on '+srcLabel+', '+sr+' Hz, latency '+r.latencySamples+' samples declared. LUFS '+
+        (r.before&&r.before.lufs!=null?r.before.lufs.toFixed(2):'n/a')+' -> '+
+        (r.after&&r.after.lufs!=null?r.after.lufs.toFixed(2):'n/a')+' (target '+r.targetLufs+'), TP '+
+        (r.after&&r.after.truePeakDb!=null?r.after.truePeakDb.toFixed(2):'n/a')+' dBTP vs '+r.ceilingDb+
+        ' ceiling (fast estimate, exact at export). Objective '+r.objective.toFixed(3)+
+        ' vs baseline '+r.baselineObjective.toFixed(3)+'. A/B matched '+
+        (r.ab&&r.ab.matchedLufs!=null?r.ab.matchedLufs.toFixed(2):'n/a')+' LUFS, delta '+
+        (r.ab&&r.ab.deltaLu!=null?r.ab.deltaLu.toFixed(3):'n/a')+' LU. Sidechain: '+
+        (sc?sc.kind+' "'+sc.name+'"':'internal-derived (no stem loaded)')+
+        '. Audition/export above; A/B buttons compare loudness-matched.';
+      statusEl.textContent='AUTO OPTIMAL output ready ('+srcLabel+'): audition, A/B or export WAV above.';
+      logEvent('auto','AUTO OPTIMAL on '+srcLabel+' preset '+preset+' winner '+r.winner+
+        ' objective '+r.objective.toFixed(3)+' baseline '+r.baselineObjective.toFixed(3)+
+        ' latency '+r.latencySamples);
+    }catch(err){
+      setAutoResult(null,0,null); optAB=null;
+      if(abA)abA.disabled=true; if(abB)abB.disabled=true;
+      read.textContent='AUTO OPTIMAL failed: '+(err&&err.message?err.message:String(err))+' — previous output cleared.';
+      if(pt)pt.textContent='AUTO OPTIMAL failed — see status/Error Log.';
+      if(window.qleeboLogError)window.qleeboLogError('auto-optimal','AUTO panel',err,'previous output cleared; audition/export disabled');
+      logEvent('auto','AUTO OPTIMAL failed: '+(err&&err.message?err.message:String(err)));
+    }finally{ optBtn.disabled=false; btn.disabled=false;
+      var ob2=document.getElementById('autoOrchBtn'); if(ob2)ob2.disabled=false;
+      if(optCancel)optCancel.disabled=true; }
+  });
 })();
 
 })();
@@ -4541,6 +4664,15 @@ var $=function(id){return document.getElementById(id);};
 var FREQS=[60,250,1000,6000];
 var stem=null, reference=null, scResult=null, scCancelled=false, listenSel=null, actx=null, auditionSrc=null, demoKey=false;
 var referenceSlot=null; /* {refDb,name} after analyse; AUTO merges it */
+window.QLEEBO_SC_STEM={get:function(n,sr){
+  if(stem){ var L=new Float64Array(n),R=new Float64Array(n);
+    L.set(stem.L.subarray(0,Math.min(n,stem.L.length)));
+    R.set(stem.R.subarray(0,Math.min(n,stem.R.length)));
+    return {L:L,R:R,name:stem.name,kind:"external sidechain stem"}; }
+  if(demoKey){ var dk=makeDemoKickKey(n,sr);
+    return {L:dk.L,R:dk.R,name:"demo kick key (generated, demo only)",kind:"external sidechain stem"}; }
+  return null;
+}};
 window.QLEEBO_REFERENCE_SLOT={get:function(){
   if(!referenceSlot) return null;
   return {refDb:referenceSlot.refDb.slice(),centers:Q.BAND_CENTERS_24.slice(),
@@ -4799,6 +4931,140 @@ $("scAuditionBtn").addEventListener("click",async function(){
       " s, 20 ms raised-cosine in/out, monitor only).";
   }catch(e){ err("sidechain-audition",e,"result kept");
     $("scRead").textContent="Audition failed: "+e.message+" — result kept."; }
+});
+
+/* Removal compensation 30Hz/16k (track2-0513): JS mirror of native
+   dsp/removal_compensation.hpp, same algorithm/constants. */
+/*removal-comp-start*/
+function removalCompensateProcess(inL,inR,sr,opts){
+  opts=opts||{}; var sub=!!opts.sub, air=!!opts.air;
+  if(air&&sr<32000) throw new Error("16 kHz air compensation needs sample rate >= 32000 Hz (got "+sr+")");
+  var n=Math.min(inL.length,inR.length);
+  var L=new Float64Array(n),R=new Float64Array(n);
+  var hostile=0,peak=0;
+  if(!sub&&!air){ for(var i=0;i<n;i++){L[i]=inL[i];R[i]=inR[i];
+    if(isFinite(L[i]))peak=Math.max(peak,Math.abs(L[i]));}
+    return {L:L,R:R,removedSubRmsDb:-120,compSubRmsDb:-120,
+      removedAirRmsDb:-120,compAirRmsDb:-120,peak:peak,hostile:0}; }
+  function bq(type,f,q){ var w=2*Math.PI*f/sr,al=Math.sin(w)/(2*q),cw=Math.cos(w),a0=1+al;
+    var b0,b1,b2;
+    if(type==="lp"){b0=(1-cw)/2/a0;b1=(1-cw)/a0;b2=b0;}
+    else{b0=(1+cw)/2/a0;b1=-(1+cw)/a0;b2=b0;}
+    return {b0:b0,b1:b1,b2:b2,a1:-2*cw/a0,a2:(1-al)/a0,x1:0,x2:0,y1:0,y2:0,
+      run:function(x){var y=this.b0*x+this.b1*this.x1+this.b2*this.x2-this.a1*this.y1-this.a2*this.y2;
+        this.x2=this.x1;this.x1=x;this.y2=this.y1;
+        this.y1=Math.abs(y)<1e-30?0:y;return this.y1;}}; }
+  var q1=0.541196100146197,q2=1.3065629648763766,q7=0.7071067811865476;
+  var subHp=[[bq("hp",45,q1),bq("hp",45,q2)],[bq("hp",45,q1),bq("hp",45,q2)]];
+  var subLp=[bq("lp",45,q1),bq("lp",45,q2)];
+  var compHp=[bq("hp",50,q7),bq("hp",50,q7)],compLp=bq("lp",180,q7);
+  var airLp=[[bq("lp",12800,q1),bq("lp",12800,q2)],[bq("lp",12800,q1),bq("lp",12800,q2)]];
+  var airRem=[bq("hp",14000,q1),bq("hp",14000,q2)];
+  var bodyHp=[bq("hp",3000,q7),bq("hp",3000,q7)];
+  var excHp=[[bq("hp",8000,q7),bq("hp",8000,q7)],[bq("hp",8000,q7),bq("hp",8000,q7)]];
+  var excLp=[[bq("lp",12000,q7),bq("lp",12000,q7)],[bq("lp",12000,q7),bq("lp",12000,q7)]];
+  var aSub=1-Math.exp(-1/(0.08*sr)),aAir=1-Math.exp(-1/(0.03*sr));
+  var aGain=1-Math.exp(-1/(0.03*sr)),aAbsSub=1-Math.exp(-1/(0.03*sr));
+  var aAbsAir=1-Math.exp(-1/(0.005*sr));
+  var cap=Math.pow(10,6/20),gate=0.0031622776601683794;
+  var envAbsSub=0,envAbsAir=[0,0],remSubPow=0,rawSubPow=0,gainSub=0;
+  var remAirPow=0,rawAirPow=0,gainAir=0;
+  var remSubSq=0,compSubSq=0,remAirSq=0,compAirSq=0;
+  function san(v){ if(!isFinite(v)){hostile++;return 0;}
+    if(v>4){hostile++;return 4;} if(v<-4){hostile++;return -4;} return v; }
+  for(var i=0;i<n;i++){
+    var l=san(inL[i]),r=san(inR[i]),mono=0.5*(l+r);
+    var compSub=0,compAirL=0,compAirR=0;
+    if(sub){
+      l=subHp[0][1].run(subHp[0][0].run(l));
+      r=subHp[1][1].run(subHp[1][0].run(r));
+      var removed=subLp[1].run(subLp[0].run(mono));
+      remSubSq+=removed*removed;
+      envAbsSub+=aAbsSub*(Math.abs(removed)-envAbsSub);
+      var h=0.75*(Math.abs(removed)-envAbsSub)+0.45*Math.tanh(2.5*removed);
+      h=compLp.run(compHp[1].run(compHp[0].run(h)));
+      remSubPow+=aSub*(removed*removed-remSubPow);
+      rawSubPow+=aSub*(h*h-rawSubPow);
+      var remRms=Math.sqrt(remSubPow),target=0;
+      if(remRms>=gate)target=Math.min(cap,remRms/Math.max(Math.sqrt(rawSubPow),1e-9));
+      gainSub+=aGain*(target-gainSub);
+      compSub=gainSub*h; compSubSq+=compSub*compSub;
+    }
+    if(air){
+      l=airLp[0][1].run(airLp[0][0].run(l));
+      r=airLp[1][1].run(airLp[1][0].run(r));
+      var remA=airRem[1].run(airRem[0].run(mono));
+      remAirSq+=remA*remA;
+      remAirPow+=aAir*(remA*remA-remAirPow);
+      var hh=[0,0],bodyIn=[l,r];
+      for(var ch=0;ch<2;ch++){
+        var body=bodyHp[ch].run(bodyIn[ch]);
+        envAbsAir[ch]+=aAbsAir*(Math.abs(body)-envAbsAir[ch]);
+        var x=Math.abs(body)-envAbsAir[ch];
+        hh[ch]=excLp[ch][1].run(excLp[ch][0].run(excHp[ch][1].run(excHp[ch][0].run(x))));
+      }
+      rawAirPow+=aAir*(0.5*(hh[0]*hh[0]+hh[1]*hh[1])-rawAirPow);
+      var remRmsA=Math.sqrt(remAirPow),targetA=0;
+      if(remRmsA>=gate)targetA=Math.min(cap,remRmsA/Math.max(Math.sqrt(rawAirPow),1e-9));
+      gainAir+=aGain*(targetA-gainAir);
+      compAirL=gainAir*hh[0]; compAirR=gainAir*hh[1];
+      compAirSq+=0.5*(compAirL*compAirL+compAirR*compAirR);
+    }
+    L[i]=l+compSub+compAirL; R[i]=r+compSub+compAirR;
+    peak=Math.max(peak,Math.abs(L[i]),Math.abs(R[i]));
+  }
+  function db(sq){return n?10*Math.log10(sq/n+1e-30):-120;}
+  return {L:L,R:R,
+    removedSubRmsDb:sub?db(remSubSq):-120,compSubRmsDb:sub?db(compSubSq):-120,
+    removedAirRmsDb:air?db(remAirSq):-120,compAirRmsDb:air?db(compAirSq):-120,
+    peak:peak,hostile:hostile};
+}
+/*removal-comp-end*/
+var remCompResult=null;
+$("remCompRunBtn").addEventListener("click",async function(){
+  var btn=$("remCompRunBtn"); btn.disabled=true;
+  try{
+    var src=source(); if(!src) throw new Error("upload a track first (demo signal also works)");
+    var sub=$("remSubOn").checked, air=$("remAirOn").checked;
+    if(!sub&&!air){ $("remCompRead").textContent="Both stages off — nothing to run (bypass is bit-identical). Tick 30 Hz and/or 16 kHz."; return; }
+    var n=Math.min(src.L.length,8*src.sr);
+    $("remCompRead").textContent="Running removal compensation…";
+    await new Promise(function(res){setTimeout(res,10);});
+    var r=removalCompensateProcess(
+      Float64Array.from(src.L.subarray(0,n)),
+      Float64Array.from(src.R.subarray(0,n)),src.sr,{sub:sub,air:air});
+    remCompResult={L:r.L,R:r.R,sr:src.sr};
+    $("remCompAuditionBtn").disabled=false;
+    function fmt(v){return v<=-119?"— (none measured)":v.toFixed(1)+" dBFS RMS";}
+    $("remCompRead").textContent="Done: "+(n/src.sr).toFixed(1)+" s @ "+src.sr+" Hz, latency 0. "+
+      (sub?"30 Hz sub removed "+fmt(r.removedSubRmsDb)+" → 60/90 Hz compensation "+fmt(r.compSubRmsDb)+". ":"")+
+      (air?"16 kHz air removed "+fmt(r.removedAirRmsDb)+" → 8–12 kHz brightness "+fmt(r.compAirRmsDb)+". ":"")+
+      "Peak "+r.peak.toFixed(3)+". No removal = no invention (gain gated by measured removed energy, cap +6 dB). Audition to hear it; monitor only, not in AUTO/PERFECT export yet.";
+  }catch(e){ err("removal-comp",e,"no result kept");
+    $("remCompRead").textContent="Removal compensation failed: "+e.message; }
+  finally{ btn.disabled=false; }
+});
+$("remCompAuditionBtn").addEventListener("click",async function(){
+  if(!remCompResult){$("remCompRead").textContent="Run removal compensation first.";return;}
+  try{
+    if(!actx) actx=new (window.AudioContext||window.webkitAudioContext)();
+    if(actx.state==="suspended") await actx.resume();
+    if(auditionSrc){try{auditionSrc.stop();}catch(e){}}
+    var buf=actx.createBuffer(2,remCompResult.L.length,remCompResult.sr);
+    buf.copyToChannel(Float32Array.from(remCompResult.L),0);
+    buf.copyToChannel(Float32Array.from(remCompResult.R),1);
+    auditionSrc=actx.createBufferSource(); auditionSrc.buffer=buf;
+    var g=actx.createGain(); g.gain.value=0;
+    auditionSrc.connect(g); g.connect(actx.destination);
+    var t=actx.currentTime, dur=remCompResult.L.length/remCompResult.sr;
+    auditionSrc.start(t);
+    if(window.rampGain20){ rampGain20(g.gain,1,t);
+      if(dur>0.04) rampGain20(g.gain,0,t+dur-0.02); }
+    else g.gain.value=1;
+    $("remCompRead").textContent="Auditioning removal-compensation result ("+dur.toFixed(1)+
+      " s, monitor only).";
+  }catch(e){ err("removal-comp-audition",e,"result kept");
+    $("remCompRead").textContent="Audition failed: "+e.message+" — result kept."; }
 });
 })();
 </script>

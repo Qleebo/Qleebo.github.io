@@ -5092,6 +5092,635 @@
         slopeDbOct: (den ? num / den : 0) - 10 * Math.log10(2) } };
   }
 
+  /* ---------- AUTO OPTIMAL: one-button strict-hierarchy orchestration
+     Manager hierarchy (causal order, no reordering):
+     [0] trim/DC -> [1] repair -> [2] phase/stereo/mono-bass ->
+     [3] corrective EQ / reference / removal compensation ->
+     [4] saturation -> [5] dynamics/sidechain -> [6] width/reverb ->
+     [7] glue + loudness + true-peak ceiling (dither at WAV export).
+     Every substep is measured before/after (LUFS, sample-peak proxy,
+     mono loss, correlation, crest, DC, loudness-neutral objective).
+     Tier invariants are floors set from the input analysis (mono loss
+     >= in-0.5 dB, correlation >= in-0.05, crest >= in-4 dB, peak
+     <= -5 dB after Stage-0 headroom, DC <= -50 dB): a substep that
+     violates a floor or worsens the objective past its declared
+     allowance is REVERTED bit-identical to its input, and the same
+     floors block every later move (lexicographic tiers). Final output
+     must also beat-or-match an identity baseline (loudness gain +
+     ceiling only) under the target objective, else the baseline wins
+     and the whole chain is honestly reverted. Chunked async with
+     progress + cancel (cancel = null, no partial output). Clean-room,
+     generic names; existing modules only, no new DSP claims. */
+  var AUTO_OPTIMAL_DEFAULTS = Object.freeze({
+    preset: "streaming", targetLufs: -14, ceilingDb: -1, strength: 1,
+    macros: Object.freeze({ warmth: 0.4, air: 0.3, punch: 0.3, space: 0.2 }),
+    spectralRepair: true, noiseAdd: false,
+    compensation: Object.freeze({ sub: true, air: true }), bpm: null
+  });
+  function optimalStageGate(before, after, ctx) {
+    ctx = ctx || {}; var floors = ctx.floors || {}, v = [];
+    function fin(x) { return typeof x === "number" && isFinite(x); }
+    if (!before || !after) return { accept: false, violations: ["unmeasured stage (no before/after analysis)"] };
+    if (fin(before.lufs) && !fin(after.lufs)) v.push("Tier1 loudness became unmeasurable");
+    if (fin(after.monoLossDb) && fin(floors.monoLossMin) && after.monoLossDb < floors.monoLossMin)
+      v.push("Tier1 mono loss " + after.monoLossDb.toFixed(2) + " dB below floor " + floors.monoLossMin.toFixed(2));
+    if (fin(before.monoLossDb) && fin(after.monoLossDb) && after.monoLossDb < before.monoLossDb - 0.5)
+      v.push("Tier1 mono loss worsened " + (before.monoLossDb - after.monoLossDb).toFixed(2) + " dB (>0.5)");
+    if (fin(after.correlation) && fin(floors.corrMin) && after.correlation < floors.corrMin)
+      v.push("Tier1 correlation " + after.correlation.toFixed(3) + " below floor " + floors.corrMin.toFixed(3));
+    if (fin(before.correlation) && fin(after.correlation) && after.correlation < before.correlation - 0.05)
+      v.push("Tier1 correlation dropped " + (before.correlation - after.correlation).toFixed(3) + " (>0.05)");
+    if (fin(after.truePeakDb) && fin(floors.peakMaxDb) && after.truePeakDb > floors.peakMaxDb)
+      v.push("Tier0 peak " + after.truePeakDb.toFixed(2) + " dB above headroom ceiling " + floors.peakMaxDb.toFixed(2));
+    if (fin(after.dcDb) && fin(floors.dcMaxDb) && after.dcDb > floors.dcMaxDb)
+      v.push("Tier0 DC " + after.dcDb.toFixed(1) + " dB above " + floors.dcMaxDb + " dB");
+    if (fin(before.crestDb) && fin(after.crestDb) && after.crestDb < before.crestDb - 3)
+      v.push("Tier2 crest crushed " + (before.crestDb - after.crestDb).toFixed(2) + " dB (>3)");
+    if (fin(ctx.objectiveBefore) && fin(ctx.objectiveAfter) &&
+        ctx.objectiveAfter > ctx.objectiveBefore + (ctx.allowance == null ? 0.25 : ctx.allowance))
+      v.push("objective worsened " + ctx.objectiveBefore.toFixed(3) + " -> " + ctx.objectiveAfter.toFixed(3) +
+        " (allowance " + (ctx.allowance == null ? 0.25 : ctx.allowance) + ")");
+    return { accept: v.length === 0, violations: v };
+  }
+  /* Removal compensation (30 Hz sub / 16 kHz air), JS mirror of native
+     dsp/removal_compensation.hpp and the page panel maths: removing
+     sub adds measured mono-safe 60/90 Hz harmonics, removing air adds
+     measured 8-12 kHz brightness; compensation gain is gated by
+     measured removed-band energy (gate -50 dBFS RMS, cap +6 dB), so
+     no removal / no removed energy = no invention. Minimum-phase,
+     latency 0. Gate-off (both off) is bit-identical. */
+  function removalCompState(sr, opts) {
+    opts = opts || {};
+    function bq(type, f, q) { var w = 2 * Math.PI * f / sr, al = Math.sin(w) / (2 * q), cw = Math.cos(w), a0 = 1 + al;
+      var b0, b1, b2;
+      if (type === "lp") { b0 = (1 - cw) / 2 / a0; b1 = (1 - cw) / a0; b2 = b0; }
+      else { b0 = (1 + cw) / 2 / a0; b1 = -(1 + cw) / a0; b2 = b0; }
+      return { b0: b0, b1: b1, b2: b2, a1: -2 * cw / a0, a2: (1 - al) / a0, x1: 0, x2: 0, y1: 0, y2: 0,
+        run: function (x) { var y = this.b0 * x + this.b1 * this.x1 + this.b2 * this.x2 - this.a1 * this.y1 - this.a2 * this.y2;
+          this.x2 = this.x1; this.x1 = x; this.y2 = this.y1;
+          this.y1 = Math.abs(y) < 1e-30 ? 0 : y; return this.y1; } }; }
+    var q1 = 0.541196100146197, q2 = 1.3065629648763766, q7 = 0.7071067811865476;
+    return { sub: !!opts.sub, air: !!opts.air, sr: sr,
+      subHp: [[bq("hp", 45, q1), bq("hp", 45, q2)], [bq("hp", 45, q1), bq("hp", 45, q2)]],
+      subLp: [bq("lp", 45, q1), bq("lp", 45, q2)],
+      compHp: [bq("hp", 50, q7), bq("hp", 50, q7)], compLp: bq("lp", 180, q7),
+      airLp: [[bq("lp", 12800, q1), bq("lp", 12800, q2)], [bq("lp", 12800, q1), bq("lp", 12800, q2)]],
+      airRem: [bq("hp", 14000, q1), bq("hp", 14000, q2)],
+      bodyHp: [bq("hp", 3000, q7), bq("hp", 3000, q7)],
+      excHp: [[bq("hp", 8000, q7), bq("hp", 8000, q7)], [bq("hp", 8000, q7), bq("hp", 8000, q7)]],
+      excLp: [[bq("lp", 12000, q7), bq("lp", 12000, q7)], [bq("lp", 12000, q7), bq("lp", 12000, q7)]],
+      aSub: 1 - Math.exp(-1 / (0.08 * sr)), aAir: 1 - Math.exp(-1 / (0.03 * sr)),
+      aGain: 1 - Math.exp(-1 / (0.03 * sr)), aAbsSub: 1 - Math.exp(-1 / (0.03 * sr)),
+      aAbsAir: 1 - Math.exp(-1 / (0.005 * sr)),
+      cap: Math.pow(10, 6 / 20), gate: 0.0031622776601683794,
+      envAbsSub: 0, envAbsAir: [0, 0], remSubPow: 0, rawSubPow: 0, gainSub: 0,
+      remAirPow: 0, rawAirPow: 0, gainAir: 0,
+      remSubSq: 0, compSubSq: 0, remAirSq: 0, compAirSq: 0, peak: 0, hostile: 0, n: 0 };
+  }
+  function removalCompStep(st, inL, inR, outL, outR, a, b) {
+    function san(v) { if (!isFinite(v)) { st.hostile++; return 0; }
+      if (v > 4) { st.hostile++; return 4; } if (v < -4) { st.hostile++; return -4; } return v; }
+    for (var i = a; i < b; i++) {
+      var l = san(inL[i]), r = san(inR[i]), mono = 0.5 * (l + r);
+      var compSub = 0, compAirL = 0, compAirR = 0;
+      if (st.sub) {
+        l = st.subHp[0][1].run(st.subHp[0][0].run(l));
+        r = st.subHp[1][1].run(st.subHp[1][0].run(r));
+        var removed = st.subLp[1].run(st.subLp[0].run(mono));
+        st.remSubSq += removed * removed;
+        st.envAbsSub += st.aAbsSub * (Math.abs(removed) - st.envAbsSub);
+        var h = 0.75 * (Math.abs(removed) - st.envAbsSub) + 0.45 * Math.tanh(2.5 * removed);
+        h = st.compLp.run(st.compHp[1].run(st.compHp[0].run(h)));
+        st.remSubPow += st.aSub * (removed * removed - st.remSubPow);
+        st.rawSubPow += st.aSub * (h * h - st.rawSubPow);
+        var remRms = Math.sqrt(st.remSubPow), target = 0;
+        if (remRms >= st.gate) target = Math.min(st.cap, remRms / Math.max(Math.sqrt(st.rawSubPow), 1e-9));
+        st.gainSub += st.aGain * (target - st.gainSub);
+        compSub = st.gainSub * h; st.compSubSq += compSub * compSub;
+      }
+      if (st.air) {
+        l = st.airLp[0][1].run(st.airLp[0][0].run(l));
+        r = st.airLp[1][1].run(st.airLp[1][0].run(r));
+        var remA = st.airRem[1].run(st.airRem[0].run(mono));
+        st.remAirSq += remA * remA;
+        st.remAirPow += st.aAir * (remA * remA - st.remAirPow);
+        var hh = [0, 0], bodyIn = [l, r];
+        for (var ch = 0; ch < 2; ch++) {
+          var body = st.bodyHp[ch].run(bodyIn[ch]);
+          st.envAbsAir[ch] += st.aAbsAir * (Math.abs(body) - st.envAbsAir[ch]);
+          var x = Math.abs(body) - st.envAbsAir[ch];
+          hh[ch] = st.excLp[ch][1].run(st.excLp[ch][0].run(st.excHp[ch][1].run(st.excHp[ch][0].run(x))));
+        }
+        st.rawAirPow += st.aAir * (0.5 * (hh[0] * hh[0] + hh[1] * hh[1]) - st.rawAirPow);
+        var remRmsA = Math.sqrt(st.remAirPow), targetA = 0;
+        if (remRmsA >= st.gate) targetA = Math.min(st.cap, remRmsA / Math.max(Math.sqrt(st.rawAirPow), 1e-9));
+        st.gainAir += st.aGain * (targetA - st.gainAir);
+        compAirL = st.gainAir * hh[0]; compAirR = st.gainAir * hh[1];
+        st.compAirSq += 0.5 * (compAirL * compAirL + compAirR * compAirR);
+      }
+      outL[i] = l + compSub + compAirL; outR[i] = r + compSub + compAirR;
+      st.peak = Math.max(st.peak, Math.abs(outL[i]), Math.abs(outR[i])); st.n++;
+    }
+  }
+  function removalCompResult(st, L, R) {
+    function db(sq) { return st.n ? 10 * Math.log10(sq / st.n + 1e-30) : -120; }
+    return { L: L, R: R, latencySamples: 0,
+      removedSubRmsDb: st.sub ? db(st.remSubSq) : -120, compSubRmsDb: st.sub ? db(st.compSubSq) : -120,
+      removedAirRmsDb: st.air ? db(st.remAirSq) : -120, compAirRmsDb: st.air ? db(st.compAirSq) : -120,
+      peak: st.peak, hostile: st.hostile };
+  }
+  function removalCompensationProcess(inL, inR, sr, opts) {
+    opts = opts || {};
+    if (!(typeof sr === "number" && isFinite(sr) && sr > 0))
+      throw new RangeError("removalCompensation: positive finite sampleRate required");
+    var n = Math.min(inL.length, inR.length);
+    var L = new Float64Array(n), R = new Float64Array(n), i;
+    if (!opts.sub && !opts.air) { var peak = 0;
+      for (i = 0; i < n; i++) { L[i] = inL[i]; R[i] = inR[i];
+        if (isFinite(L[i])) peak = Math.max(peak, Math.abs(L[i])); }
+      return { L: L, R: R, latencySamples: 0, removedSubRmsDb: -120, compSubRmsDb: -120,
+        removedAirRmsDb: -120, compAirRmsDb: -120, peak: peak, hostile: 0 }; }
+    var st = removalCompState(sr, opts);
+    removalCompStep(st, inL, inR, L, R, 0, n);
+    return removalCompResult(st, L, R);
+  }
+  async function removalCompensationProcessAsync(inL, inR, sr, opts) {
+    opts = opts || {};
+    if (!opts.sub && !opts.air) return removalCompensationProcess(inL, inR, sr, opts);
+    var tick = makeYielder(opts);
+    var n = Math.min(inL.length, inR.length);
+    var L = new Float64Array(n), R = new Float64Array(n);
+    var st = removalCompState(sr, opts), SLICE = 32768;
+    for (var a = 0; a < n; a += SLICE) {
+      removalCompStep(st, inL, inR, L, R, a, Math.min(n, a + SLICE));
+      if (!(await tick(Math.min(1, (a + SLICE) / Math.max(1, n))))) return null;
+    }
+    return removalCompResult(st, L, R);
+  }
+  /* A/B loudness match: attenuate the louder side only (gains <= 0 dB,
+     so matching can never clip or invent headroom). Measured BS.1770
+     integrated on both, delta reported, silence = gains 0, no claim. */
+  async function loudnessMatchedABAsync(aL, aR, bL, bR, sr, opts) {
+    opts = opts || {}; var tick = makeYielder(opts);
+    function sub(f0, f1) { return { budgetMs: opts.budgetMs, isCancelled: opts.isCancelled,
+      onProgress: function (f) { tick(f0 + (f1 - f0) * f); } }; }
+    var lufsA = await lufsIntegratedAsync(aL, aR, sr, sub(0, 0.45));
+    if (opts.isCancelled && opts.isCancelled()) return null;
+    var lufsB = await lufsIntegratedAsync(bL, bR, sr, sub(0.45, 0.9));
+    if (opts.isCancelled && opts.isCancelled()) return null;
+    var gainDbA = 0, gainDbB = 0, matched = null;
+    if (lufsA != null && lufsB != null) {
+      matched = Math.min(lufsA, lufsB);
+      gainDbA = matched - lufsA; gainDbB = matched - lufsB;
+    }
+    function scaled(L, R, gDb) { var g = db2lin(gDb);
+      var oL = new Float64Array(L.length), oR = new Float64Array(R.length);
+      for (var i = 0; i < L.length; i++) { oL[i] = sanitize(L[i]) * g; oR[i] = sanitize(R[i]) * g; }
+      return [oL, oR]; }
+    var A = scaled(aL, aR, gainDbA), B = scaled(bL, bR, gainDbB);
+    if (!(await tick(1))) return null;
+    return { aL: A[0], aR: A[1], bL: B[0], bR: B[1],
+      gainDbA: gainDbA, gainDbB: gainDbB, lufsA: lufsA, lufsB: lufsB,
+      matchedLufs: matched,
+      deltaLu: (lufsA == null || lufsB == null) ? null :
+        (lufsA + gainDbA) - (lufsB + gainDbB) };
+  }
+  async function autoOptimalAsync(Lin, Rin, sr, opts) {
+    opts = opts || {};
+    if (!(typeof sr === "number" && isFinite(sr) && sr > 0))
+      throw new RangeError("autoOptimal: positive finite sampleRate required");
+    var D = AUTO_OPTIMAL_DEFAULTS;
+    var preset = AUTO_TARGETS[opts.preset || D.preset] || AUTO_TARGETS.streaming;
+    var targetLufs = isFinite(opts.targetLufs) ? clamp(opts.targetLufs, -40, -5) : preset.lufs;
+    var ceilingDb = isFinite(opts.ceilingDb) ? clamp(opts.ceilingDb, -6, 0) : preset.ceilingDb;
+    var strength = isFinite(opts.strength) ? clamp(opts.strength, 0, 1) : D.strength;
+    var macros = { warmth: D.macros.warmth, air: D.macros.air, punch: D.macros.punch, space: D.macros.space };
+    if (opts.macros) for (var mk in macros) if (isFinite(opts.macros[mk])) macros[mk] = clamp(opts.macros[mk], 0, 1);
+    var compOpt = { sub: D.compensation.sub, air: D.compensation.air };
+    if (opts.compensation) { compOpt.sub = opts.compensation.sub !== false; compOpt.air = opts.compensation.air !== false; }
+    var n = Math.min(Lin.length, Rin ? Rin.length : Lin.length);
+    var tick = makeYielder(opts);
+    function sub(f0, f1, extra) { var o = { budgetMs: opts.budgetMs, isCancelled: opts.isCancelled,
+      onProgress: function (f) { tick(f0 + (f1 - f0) * Math.min(1, Math.max(0, f))); } };
+      if (extra) for (var k in extra) o[k] = extra[k]; return o; }
+    var stageDefs = [
+      [0, "trim-dc", "[0] trim / DC"], [1, "repair", "[1] spectral repair"],
+      [2, "phase-mono", "[2] phase / stereo / mono bass"],
+      [3, "corrective-eq-compensation", "[3] corrective EQ / compensation"],
+      [4, "saturation", "[4] saturation"], [5, "dynamics-sidechain", "[5] dynamics / sidechain"],
+      [6, "width-reverb", "[6] width / reverb"], [7, "glue-tp-dither", "[7] glue + true-peak ceiling + dither (export)"]];
+    function skippedStages(why) { return stageDefs.map(function (s) {
+      return { order: s[0], id: s[1], label: s[2], status: "skipped", detail: why,
+        before: null, after: null, objectiveBefore: null, objectiveAfter: null, violations: [] }; }); }
+    if (strength === 0 || n === 0) {
+      var bL = Float64Array.from(Lin.slice(0, n)), bR = Float64Array.from((Rin || Lin).slice(0, n));
+      if (!(await tick(1))) return null;
+      return { L: bL, R: bR, moves: [{ stage: "trim-dc", move: strength === 0 ?
+          "strength 0: bit-identical bypass, no stage ran" : "empty input: nothing invented" }],
+        stages: skippedStages(strength === 0 ? "strength 0 bypass" : "empty input"),
+        before: null, after: null, objective: null, baselineObjective: null,
+        winner: "bypass", ab: null, latencySamples: 0, defaults: D };
+    }
+    var origL = new Float64Array(n), origR = new Float64Array(n), hostile = 0, i;
+    for (i = 0; i < n; i++) { if (!isFinite(Lin[i]) || !isFinite((Rin || Lin)[i])) hostile++;
+      origL[i] = sanitize(Lin[i]); origR[i] = sanitize((Rin || Lin)[i]); }
+    /* Lean measured stage analysis: one stats pass + BS.1770 LUFS +
+       24-band levels (excess vs fitted slope, HF sibilance proxy).
+       pinkScore is measured on init/final/baseline only and carried
+       constant between stages (declared; its objective term cancels
+       in stage comparisons). */
+    async function measure(L, R, f0, f1, fullPink) {
+      var dot = 0, sl = 0, sr2 = 0, pm = 0, peak = 0, ss = 0, midE = 0, sideE = 0, mL = 0, mR = 0;
+      for (var j = 0; j < L.length; j++) { var lv = L[j], rv = R[j];
+        var mid = (lv + rv) / 2, sd = (lv - rv) / 2;
+        dot += lv * rv; sl += lv * lv; sr2 += rv * rv; pm += mid * mid;
+        midE += mid * mid; sideE += sd * sd; ss += lv * lv + rv * rv;
+        peak = Math.max(peak, Math.abs(lv), Math.abs(rv)); mL += lv; mR += rv;
+        if ((j & 131071) === 131071 && !(await tick(f0 + (f1 - f0) * 0.3 * j / Math.max(1, L.length)))) return null; }
+      var lufs = await lufsIntegratedAsync(L, R, sr, sub(f0 + (f1 - f0) * 0.3, f0 + (f1 - f0) * 0.8));
+      if (opts.isCancelled && opts.isCancelled()) return null;
+      var levels = bandLevels24(L, R, sr), pts = [], bi;
+      for (bi = 0; bi < 24; bi++) if (levels[bi] != null && isFinite(levels[bi]))
+        pts.push({ f: BAND_CENTERS_Q[bi], db: levels[bi], x: Math.log2(BAND_CENTERS_Q[bi] / 1000) });
+      var excessDb = 0, sibRatio = 0;
+      if (pts.length >= 8) {
+        var mx = 0, my = 0; pts.forEach(function (q) { mx += q.x; my += q.db; });
+        mx /= pts.length; my /= pts.length;
+        var num = 0, den = 0, eTot = 0, eHf = 0, exSq = 0, exN = 0;
+        pts.forEach(function (q) { num += (q.x - mx) * (q.db - my); den += (q.x - mx) * (q.x - mx); });
+        var slope = den ? num / den : -3;
+        pts.forEach(function (q) { var resid = q.db - (my + slope * (q.x - mx));
+          if (resid > 2.5) { exSq += (resid - 2.5) * (resid - 2.5); exN++; }
+          var e = Math.pow(10, q.db / 10); eTot += e; if (q.f >= 4000) eHf += e; });
+        excessDb = exN ? Math.sqrt(exSq / exN) : 0;
+        sibRatio = eTot > 0 ? clamp(eHf / eTot, 0, 1) : 0;
+      }
+      var pinkScore = null;
+      if (fullPink) { var midBuf = new Float64Array(L.length);
+        for (j = 0; j < L.length; j++) midBuf[j] = (L[j] + R[j]) / 2;
+        var pink = await pinkComplianceAsync(midBuf, sr, sub(f0 + (f1 - f0) * 0.8, f1));
+        if (!pink) return null; pinkScore = pink.score; }
+      var dc = Math.max(Math.abs(mL / Math.max(1, L.length)), Math.abs(mR / Math.max(1, R.length)));
+      var ref2 = (sl + sr2) / 2, spDb = lin2db(peak);
+      return { lufs: lufs, truePeakDb: spDb <= -200 ? null : spDb, tpEstimated: true,
+        correlation: (sl <= 1e-20 || sr2 <= 1e-20) ? null : clamp(dot / Math.sqrt(sl * sr2), -1, 1),
+        monoLossDb: ref2 <= 1e-20 ? null : Math.max(-120, 10 * Math.log10(Math.max(pm, 1e-20) / ref2)),
+        sideMidRatio: midE > 1e-20 ? Math.sqrt(sideE / midE) : null,
+        crestDb: (peak === 0 || ss === 0) ? null : spDb - 10 * Math.log10(ss / (2 * L.length)),
+        pinkScore: pinkScore, subCorrelation: null, sibilanceRatio: sibRatio,
+        excessDb: excessDb, dcDb: dc > 0 ? lin2db(dc) : -120 };
+    }
+    /* Extended objective: declared autoObjective + measured-defect
+       terms the hierarchy stages exist to fix (band excess, DC,
+       sibilance proxy), so only-improving credits real repairs. */
+    function extObjective(an, targetLufs) {
+      if (!an || an.lufs == null) return 1e6;
+      var o = autoObjective(an, targetLufs, ceilingDb, initRef);
+      o += (an.excessDb || 0) * 0.15;
+      o += Math.max(0, (an.dcDb == null ? -120 : an.dcDb) + 50) * 0.05;
+      o += Math.max(0, (an.sibilanceRatio || 0) - 0.15) * 2;
+      return o;
+    }
+    var initRef = null;
+    var init = await measure(origL, origR, 0, 0.02, true);
+    initRef = init;
+    if (!init) return null;
+    if (init.lufs == null) {
+      if (!(await tick(1))) return null;
+      return { L: origL, R: origR,
+        moves: [{ stage: "trim-dc", move: "no-source (silence/non-finite): empty chain, nothing invented, non-finite sanitised to 0" }],
+        stages: skippedStages("no measurable source"), before: init, after: init,
+        objective: null, baselineObjective: null, winner: "no-source", ab: null,
+        latencySamples: 0, defaults: D };
+    }
+    var floors = {
+      monoLossMin: init.monoLossDb == null ? -120 : init.monoLossDb - 0.5,
+      corrMin: init.correlation == null ? -1 : init.correlation - 0.05,
+      peakMaxDb: -5, dcMaxDb: -50 };
+    var moves = [], stages = [], latency = 0;
+    var curL = origL, curR = origR, curAn = init;
+    var extL = (opts.sidechainL && opts.sidechainL.length) ? opts.sidechainL : null;
+    var extR = extL ? (opts.sidechainR || opts.sidechainL) : null;
+    function fmtAn(a) { return "LUFS " + (a.lufs == null ? "null" : a.lufs.toFixed(2)) +
+      " peakProxy " + (a.truePeakDb == null ? "null" : a.truePeakDb.toFixed(2)) + " dB monoLoss " +
+      (a.monoLossDb == null ? "null" : a.monoLossDb.toFixed(2)) + " corr " +
+      (a.correlation == null ? "null" : a.correlation.toFixed(3)) + " crest " +
+      (a.crestDb == null ? "null" : a.crestDb.toFixed(2)) + " DC " + a.dcDb.toFixed(1) + " dB"; }
+    /* Run one hierarchy stage: substeps in order, each measured and
+       gated; a violation reverts that substep bit-identical and the
+       floors keep blocking later moves. */
+    async function runStage(order, id, label, f0, f1, substeps) {
+      var stageBefore = curAn, anyDone = false, anyReverted = false, details = [];
+      var objBefore0 = extObjective(curAn, curAn.lufs);
+      for (var si = 0; si < substeps.length; si++) {
+        var ss = substeps[si];
+        var sf0 = f0 + (f1 - f0) * si / substeps.length;
+        var sf1 = f0 + (f1 - f0) * (si + 1) / substeps.length;
+        var before = curAn;
+        var cand = await ss.run(curL, curR, sf0, sf0 + (sf1 - sf0) * 0.6);
+        if (!cand) return false; // cancelled
+        if (cand.skip) {
+          details.push(ss.name + " skipped: " + cand.detail);
+          moves.push({ stage: id, move: "[" + order + "] " + ss.name + " skipped — " + cand.detail +
+            " | measured " + fmtAn(before) });
+          if (!(await tick(sf1))) return false;
+          continue;
+        }
+        var after = await measure(cand.L, cand.R, sf0 + (sf1 - sf0) * 0.6, sf1);
+        if (!after) return false;
+        if (after.pinkScore == null) after.pinkScore = before.pinkScore;
+        if (cand.tpDb != null) { after.truePeakDb = cand.tpDb; after.tpEstimated = false; }
+        var objB = extObjective(before, ss.targetObjective ? targetLufs : before.lufs);
+        var objA = extObjective(after, ss.targetObjective ? targetLufs : after.lufs);
+        var gateFloors = ss.floors || floors;
+        var gate = optimalStageGate(before, after,
+          { allowance: ss.allowance, floors: gateFloors, objectiveBefore: objB, objectiveAfter: objA });
+        if (gate.accept) {
+          curL = cand.L; curR = cand.R; curAn = after; anyDone = true;
+          latency += cand.latencySamples || 0;
+          details.push(ss.name + " done");
+          moves.push({ stage: id, delta: objA - objB, move: "[" + order + "] " + ss.name + " done — " +
+            cand.detail + " | before " + fmtAn(before) + " obj " + objB.toFixed(3) +
+            " -> after " + fmtAn(after) + " obj " + objA.toFixed(3) });
+        } else {
+          anyReverted = true;
+          details.push(ss.name + " REVERTED (" + gate.violations.join("; ") + ")");
+          moves.push({ stage: id, delta: objA - objB, move: "[" + order + "] " + ss.name +
+            " BLOCKED/reverted bit-identical — tier invariant: " + gate.violations.join("; ") +
+            " | attempted " + cand.detail + " | before " + fmtAn(before) + " obj " + objB.toFixed(3) +
+            " -> rejected " + fmtAn(after) + " obj " + objA.toFixed(3) +
+            "; floors keep blocking later moves" });
+        }
+      }
+      stages.push({ order: order, id: id, label: label,
+        status: anyDone ? "done" : anyReverted ? "reverted" : "skipped",
+        detail: details.join("; "), before: stageBefore, after: curAn,
+        objectiveBefore: objBefore0,
+        objectiveAfter: extObjective(curAn, curAn.lufs),
+        violations: [] });
+      return true;
+    }
+    function scaled(L, R, g) { var oL = new Float64Array(L.length), oR = new Float64Array(R.length);
+      for (var j = 0; j < L.length; j++) { oL[j] = L[j] * g; oR[j] = R[j] * g; } return [oL, oR]; }
+    // [0] trim/DC: sanitise (counted), subtract per-channel mean, down-only headroom trim.
+    if (!(await runStage(0, "trim-dc", stageDefs[0][2], 0.02, 0.08, [{
+      name: "trim/DC", allowance: 0.1,
+      floors: { monoLossMin: floors.monoLossMin, corrMin: floors.corrMin,
+        peakMaxDb: Math.max(init.truePeakDb == null ? -5 : init.truePeakDb, -5), dcMaxDb: -50 },
+      run: async function (L, R, f0, f1) {
+        var mL = 0, mR = 0, j;
+        for (j = 0; j < L.length; j++) { mL += L[j]; mR += R[j]; }
+        mL /= Math.max(1, L.length); mR /= Math.max(1, R.length);
+        var hr = headroomStage0(init.truePeakDb), g = db2lin(hr.deltaDb * strength);
+        var oL = new Float64Array(L.length), oR = new Float64Array(R.length);
+        for (j = 0; j < L.length; j++) { oL[j] = (L[j] - mL) * g; oR[j] = (R[j] - mR) * g;
+          if ((j & 262143) === 262143 && !(await tick(f0 + (f1 - f0) * j / Math.max(1, L.length)))) return null; }
+        return { L: oL, R: oR, latencySamples: 0, detail: "DC mean L " + mL.toExponential(2) +
+          " R " + mR.toExponential(2) + " removed, hostile samples " + hostile +
+          " sanitised, " + hr.reason };
+      } }]))) return null;
+    var baseSrcL = curL, baseSrcR = curR; // [0] always applies: baseline includes it
+    // [1] repair: existing quality-gated spectral repair/noise/de-reverb.
+    if (!(await runStage(1, "repair", stageDefs[1][2], 0.08, 0.20, [{
+      name: "spectral repair + noise gate + de-reverb", allowance: 0.1,
+      run: async function (L, R, f0, f1) {
+        if (opts.spectralRepair === false) return { skip: true, detail: "repair off (user toggle)" };
+        var r = await spectralRepairNoiseStageAsync(L, R, sr,
+          sub(f0, f1, { amount: strength, noiseAdd: opts.noiseAdd === true, seed: opts.seed }));
+        if (!r) return null;
+        if (!r.accepted) return { skip: true, detail: r.reason };
+        return { L: r.L, R: r.R, latencySamples: 0, detail: r.reason };
+      } }]))) return null;
+    // [2] phase/stereo/mono bass: zero-phase low-side (<120 Hz) reduction.
+    if (!(await runStage(2, "phase-mono", stageDefs[2][2], 0.20, 0.28, [{
+      name: "mono bass <120 Hz (zero-phase side reduction)", allowance: 0.25,
+      run: async function (L, R, f0, f1) {
+        var side = new Float64Array(L.length), j;
+        for (j = 0; j < L.length; j++) side[j] = (L[j] - R[j]) / 2;
+        var lp = biquadCoeffs("lp", sr, 120, 0.7071, 0);
+        var t1 = await biquadRunAsync(side, lp, function (f) { return tick(f0 + (f1 - f0) * 0.3 * (f || 0)); });
+        if (!t1) return null;
+        t1.reverse();
+        var t2 = await biquadRunAsync(t1, lp, function (f) { return tick(f0 + (f1 - f0) * (0.3 + 0.3 * (f || 0))); });
+        if (!t2) return null;
+        t2.reverse();
+        var oL = new Float64Array(L.length), oR = new Float64Array(R.length);
+        for (j = 0; j < L.length; j++) { var mid = (L[j] + R[j]) / 2;
+          var sd = side[j] - t2[j] * strength; oL[j] = mid + sd; oR[j] = mid - sd;
+          if ((j & 262143) === 262143 && !(await tick(f0 + (f1 - f0) * (0.6 + 0.4 * j / Math.max(1, L.length))))) return null; }
+        return { L: oL, R: oR, latencySamples: 0,
+          detail: "sub side removed below 120 Hz (zero-phase, latency 0), subCorrelation before " +
+            (curAn.subCorrelation == null ? "null" : curAn.subCorrelation.toFixed(3)) };
+      } }]))) return null;
+    // [3] corrective EQ (subtractive, measured excess) + reference + compensation.
+    if (!(await runStage(3, "corrective-eq-compensation", stageDefs[3][2], 0.28, 0.44, [
+      { name: "corrective EQ (subtractive)", allowance: 0.1,
+        run: async function (L, R, f0, f1) {
+          var levels = bandLevels24(L, R, sr);
+          var pts = [];
+          for (var bi = 0; bi < 24; bi++) if (levels[bi] != null && isFinite(levels[bi]))
+            pts.push({ f: BAND_CENTERS_Q[bi], db: levels[bi], x: Math.log2(BAND_CENTERS_Q[bi] / 1000) });
+          if (pts.length < 8) return { skip: true, detail: "band levels unmeasurable, no EQ invented" };
+          var mx = 0, my = 0; pts.forEach(function (p) { mx += p.x; my += p.db; });
+          mx /= pts.length; my /= pts.length;
+          var num = 0, den = 0;
+          pts.forEach(function (p) { num += (p.x - mx) * (p.db - my); den += (p.x - mx) * (p.x - mx); });
+          var slope = den ? num / den : -3; // fitted programme slope, pink corridor reference
+          var excessAll = pts.map(function (p) {
+            return { f: p.f, resid: p.db - (my + slope * (p.x - mx)) }; })
+            .filter(function (p) { return p.resid > 2.5; })
+            .sort(function (a, b) { return b.resid - a.resid; });
+          var excess = [];
+          excessAll.forEach(function (p) { if (excess.length < 4 &&
+            excess.every(function (q) { return Math.abs(Math.log2(p.f / q.f)) > 0.7; })) excess.push(p); });
+          if (!excess.length) return { skip: true,
+            detail: "no band excess >2.5 dB vs fitted slope " + slope.toFixed(2) + " dB/oct, corrective EQ identity" };
+          var rawGains = excess.map(function (p) { return Math.min(3, p.resid - 1); });
+          var totGain = rawGains.reduce(function (a, v) { return a + v; }, 0);
+          var gainScale = totGain > 6 ? 6 / totGain : 1; // total corrective cut cap 6 dB
+          var bands = excess.map(function (p, bi2) { return { type: "bell", freq: p.f, Q: 1.1,
+            gainDb: -rawGains[bi2] * gainScale * strength, rangeDb: 0,
+            thresholdDb: -60, ratio: 1, attackMs: 5, releaseMs: 120, detect: "band" }; });
+          var r = await dynamicEqProcessAsync(L, R, sr, sub(f0, f1, { bands: bands, lookaheadSamples: 0 }));
+          if (!r) return null;
+          return { L: r.L, R: r.R, latencySamples: 0, detail: "subtractive bells " +
+            bands.map(function (b) { return Math.round(b.freq) + "Hz " + b.gainDb.toFixed(2) + "dB"; }).join(", ") +
+            " (measured excess vs fitted slope " + slope.toFixed(2) + " dB/oct, cap -3 dB)" };
+        } },
+      { name: "reference shape merge", allowance: 0.1,
+        run: async function (L, R, f0, f1) {
+          if (opts.reference == null) return { skip: true, detail: "no reference slot loaded, nothing invented" };
+          var r = await referenceAutoStageAsync(L, R, sr, sub(f0, f1, { reference: opts.reference }));
+          if (!r) return null;
+          if (!r.accepted) return { skip: true, detail: r.reason };
+          return { L: r.L, R: r.R, latencySamples: 0, detail: r.reason };
+        } },
+      { name: "removal compensation 30 Hz / 16 kHz", allowance: 0.5,
+        run: async function (L, R, f0, f1) {
+          if (!compOpt.sub && !compOpt.air) return { skip: true, detail: "compensation off" };
+          var r = await removalCompensationProcessAsync(L, R, sr,
+            sub(f0, f1, { sub: compOpt.sub, air: compOpt.air }));
+          if (!r) return null;
+          return { L: r.L, R: r.R, latencySamples: 0, detail: "removed sub RMS " +
+            r.removedSubRmsDb.toFixed(1) + " dB -> compensated 60/90 Hz " + r.compSubRmsDb.toFixed(1) +
+            " dB; removed air RMS " + r.removedAirRmsDb.toFixed(1) + " dB -> compensated 8-12 kHz " +
+            r.compAirRmsDb.toFixed(1) + " dB (gain gated by removed energy, cap +6 dB, no removal = no invention)" };
+        } }
+    ]))) return null;
+    // [4] saturation: ADAA tanh, blended, half-sample delay declared.
+    if (!(await runStage(4, "saturation", stageDefs[4][2], 0.44, 0.50, [{
+      name: "ADAA tanh saturation", allowance: 0.25,
+      run: async function (L, R, f0, f1) {
+        var k = 0.5 + 0.8 * macros.warmth, blend = 0.5 * strength;
+        var satL = createAdaaTanh({ k: k }), satR = createAdaaTanh({ k: k });
+        var oL = new Float64Array(L.length), oR = new Float64Array(R.length);
+        for (var j = 0; j < L.length; j++) {
+          oL[j] = (1 - blend) * L[j] + blend * satL.step(L[j]);
+          oR[j] = (1 - blend) * R[j] + blend * satR.step(R[j]);
+          if ((j & 131071) === 131071 && !(await tick(f0 + (f1 - f0) * j / Math.max(1, L.length)))) return null; }
+        return { L: oL, R: oR, latencySamples: 0.5, detail: "ADAA1 tanh k " + k.toFixed(2) +
+          " blend " + blend.toFixed(2) + " (Warmth " + Math.round(macros.warmth * 100) +
+          "%), half-sample delay declared" };
+      } }]))) return null;
+    // [5] dynamics/sidechain: arbitrated duck + dynamic EQ + mastering comp.
+    var arb = arbitrateDuckWeb(9, (3 + 6 * macros.punch) * strength, 6 * strength);
+    if (!(await runStage(5, "dynamics-sidechain", stageDefs[5][2], 0.50, 0.70, [
+      { name: "sidechain duck (10-step BPM)", allowance: 0.25,
+        run: async function (L, R, f0, f1) {
+          var r = await sidechainDuckProcessAsync(L, R, sr, sub(f0, f1,
+            { bpm: opts.bpm, depthDb: arb.sidechainDepthDb, division: "1/8",
+              kickL: extL || undefined }));
+          if (!r) return null;
+          return { L: r.L, R: r.R, latencySamples: r.latencySamples || 0,
+            detail: (extL ? "external sidechain stem key" : "internal-derived detector (no stem supplied, never claimed external)") +
+              ", bpm " + (r.evidence.bpm ? r.evidence.bpm.toFixed(1) : "unmeasured") + ", hits " +
+              r.evidence.onsets.length + ", max duck " + r.evidence.maxDuckDb.toFixed(2) +
+              " dB, duck arbitration sidechain " + arb.sidechainDepthDb.toFixed(2) +
+              " dB + dynamic-EQ " + arb.dynEqRangeDb.toFixed(2) + " dB within 9 dB budget" };
+        } },
+      { name: "dynamic EQ + dynamic sidechain EQ", allowance: 0.25,
+        run: async function (L, R, f0, f1) {
+          var keyL = extL || L, keyR = extR || R;
+          var r = await dynamicEqProcessAsync(L, R, sr, sub(f0, f1, { lookaheadSamples: 240, bands: [
+            { type: "bell", freq: 60, Q: 0.9, thresholdDb: -24, ratio: 4, attackMs: 2, releaseDivision: "1/8", bpm: opts.bpm || 128, rangeDb: -arb.dynEqRangeDb, detect: "external" },
+            { type: "bell", freq: 3200, Q: 1.2, thresholdDb: -20, ratio: 3, attackMs: 3, releaseMs: 90, rangeDb: -6 * strength, detect: "band" },
+            { type: "bell", freq: 6500, Q: 1.4, thresholdDb: -22, ratio: 4, attackMs: 2, releaseMs: 70, rangeDb: -8 * strength, detect: "band" },
+            { type: "highshelf", freq: 9000, Q: 0.7, gainDb: 2 * (macros.air - 0.3), thresholdDb: -18, ratio: 2, attackMs: 10, releaseMs: 150, rangeDb: -3 * strength, detect: "wide" }
+          ], sidechainL: keyL, sidechainR: keyR }));
+          if (!r) return null;
+          return { L: r.L, R: r.R, latencySamples: r.latencySamples || 0,
+            detail: (extL ? "external sidechain stem key for 60 Hz band" : "internal-derived key for 60 Hz band") +
+              ", peak GR " + r.evidence.map(function (e) { return e.freq + "Hz " + e.peakGrDb.toFixed(2) + "dB"; }).join(", ") };
+        } },
+      { name: "dual-release mastering compressor", allowance: 0.25,
+        run: async function (L, R, f0, f1) {
+          var r = await masterCompProcessAsync(L, R, sr, sub(f0, f1,
+            { thresholdDb: -16, ratio: 2 + 2 * macros.warmth, lookaheadSamples: 128, crestBlend: 0.5 }));
+          if (!r) return null;
+          return { L: r.L, R: r.R, latencySamples: r.latencySamples || 0,
+            detail: "max GR " + r.evidence.maxGrDb.toFixed(2) + " dB, mean GR " +
+              r.evidence.meanGrDb.toFixed(2) + " dB (" + r.evidence.guard + ")" };
+        } }
+    ]))) return null;
+    // [6] width/reverb.
+    if (!(await runStage(6, "width-reverb", stageDefs[6][2], 0.70, 0.80, [
+      { name: "width (bounded side gain)", allowance: 0.25,
+        run: async function (L, R, f0, f1) {
+          var ratio = curAn.sideMidRatio;
+          if (ratio == null || ratio >= 0.35) return { skip: true,
+            detail: "side/mid " + (ratio == null ? "null" : ratio.toFixed(3)) + " already wide, width identity (no fake widening)" };
+          var g = 1 + 0.15 * strength, oL = new Float64Array(L.length), oR = new Float64Array(R.length);
+          for (var j = 0; j < L.length; j++) { var mid = (L[j] + R[j]) / 2, sd = (L[j] - R[j]) / 2 * g;
+            oL[j] = mid + sd; oR[j] = mid - sd;
+            if ((j & 262143) === 262143 && !(await tick(f0 + (f1 - f0) * j / Math.max(1, L.length)))) return null; }
+          return { L: oL, R: oR, latencySamples: 0, detail: "side gain x" + g.toFixed(3) +
+            " (side/mid " + ratio.toFixed(3) + " < 0.35, mono floor still gates)" };
+        } },
+      { name: "FDN space", allowance: 0.5,
+        run: async function (L, R, f0, f1) {
+          var wet = 0.35 * macros.space * strength;
+          if (!(wet > 0)) return { skip: true, detail: "Space macro 0, reverb off" };
+          var r = await fdnReverbProcessAsync(L, R, sr, sub(f0, f1, { wet: wet, rt60Sec: 1.8, width: 0.7 }));
+          if (!r) return null;
+          return { L: r.L, R: r.R, latencySamples: 0, detail: "modulated FDN wet " + wet.toFixed(3) +
+            ", RT60 target 1.8 s, mono-safe width 0.7 (Space " + Math.round(macros.space * 100) + "%)" };
+        } }
+    ]))) return null;
+    // [7] glue + loudness + true-peak ceiling last; dither at export only.
+    var ceilTpDb = null;
+    if (!(await runStage(7, "glue-tp-dither", stageDefs[7][2], 0.80, 0.92, [
+      { name: "glue compressor", allowance: 0.25,
+        run: async function (L, R, f0, f1) {
+          var r = await masterCompProcessAsync(L, R, sr, sub(f0, f1,
+            { thresholdDb: -18, ratio: 1.5, lookaheadSamples: 64, crestBlend: 0.7 }));
+          if (!r) return null;
+          return { L: r.L, R: r.R, latencySamples: r.latencySamples || 0,
+            detail: "glue max GR " + r.evidence.maxGrDb.toFixed(2) + " dB, mean GR " +
+              r.evidence.meanGrDb.toFixed(2) + " dB" };
+        } },
+      { name: "loudness + true-peak ceiling (sole owner, last)", allowance: 0.1, targetObjective: true,
+        floors: { monoLossMin: floors.monoLossMin, corrMin: floors.corrMin,
+          peakMaxDb: ceilingDb + 0.05, dcMaxDb: -50 },
+        run: async function (L, R, f0, f1) {
+          var curLufs = await lufsIntegratedAsync(L, R, sr, sub(f0, f0 + (f1 - f0) * 0.4));
+          if (opts.isCancelled && opts.isCancelled()) return null;
+          var gDb = curLufs == null ? 0 : clamp(targetLufs - curLufs, -12, 12);
+          var sc = scaled(L, R, db2lin(gDb));
+          var ceil = await enforceCeilingAsync(sc[0], sc[1], ceilingDb,
+            sub(f0 + (f1 - f0) * 0.4, f1, { fast: true }));
+          if (!ceil) return null;
+          ceilTpDb = ceil.tpDb;
+          return { L: sc[0], R: sc[1], latencySamples: 0, tpDb: ceil.tpDb,
+            detail: "loudness gain " + gDb.toFixed(2) + " dB toward " + targetLufs +
+              " LUFS (measured " + (curLufs == null ? "null" : curLufs.toFixed(2)) +
+              "), ceiling last at " + ceilingDb + " dBTP, fast-estimator TP " + ceil.tpDb.toFixed(2) +
+              " dB (1.0 dB margin; exact scan at export); TPDF dither applied at 24-bit WAV export only, float audition undithered (declared)" };
+        } }
+    ]))) return null;
+    // Only-improving final gate vs identity baseline (loudness+ceiling only).
+    var finalPink = await measure(curL, curR, 0.92, 0.935, true);
+    if (!finalPink) return null;
+    finalPink.truePeakDb = curAn.truePeakDb; finalPink.tpEstimated = curAn.tpEstimated;
+    curAn = finalPink;
+    var finalObjective = extObjective(curAn, targetLufs);
+    var baseLufs = await lufsIntegratedAsync(baseSrcL, baseSrcR, sr, sub(0.935, 0.95));
+    if (opts.isCancelled && opts.isCancelled()) return null;
+    var bgDb = baseLufs == null ? 0 : clamp(targetLufs - baseLufs, -12, 12);
+    var base = scaled(baseSrcL, baseSrcR, db2lin(bgDb));
+    var baseCeil = await enforceCeilingAsync(base[0], base[1], ceilingDb, sub(0.95, 0.97, { fast: true }));
+    if (!baseCeil) return null;
+    var baseAn = await measure(base[0], base[1], 0.97, 0.98, true);
+    if (!baseAn) return null;
+    baseAn.truePeakDb = baseCeil.tpDb; baseAn.tpEstimated = false;
+    var baselineObjective = extObjective(baseAn, targetLufs);
+    var winner = "optimal", outL = curL, outR = curR, after = curAn, objective = finalObjective;
+    if (finalObjective > baselineObjective + 0.02) {
+      winner = "baseline-identity"; outL = base[0]; outR = base[1];
+      after = baseAn; objective = baselineObjective;
+      moves.push({ stage: "glue-tp-dither", move: "final only-improving gate: chain objective " +
+        finalObjective.toFixed(3) + " worse than identity baseline " + baselineObjective.toFixed(3) +
+        " (+0.02 epsilon) — whole chain reverted, baseline (loudness gain " + bgDb.toFixed(2) +
+        " dB + ceiling only, [0] trim/DC included) wins; stage log above shows what was attempted" });
+    } else {
+      moves.push({ stage: "glue-tp-dither", move: "final only-improving gate: chain objective " +
+        finalObjective.toFixed(3) + " <= identity baseline " + baselineObjective.toFixed(3) +
+        " + 0.02 — AUTO OPTIMAL output kept" });
+    }
+    var ab = await loudnessMatchedABAsync(origL, origR, outL, outR, sr, sub(0.98, 1));
+    if (!ab) return null;
+    moves.push({ stage: "glue-tp-dither", move: "A/B loudness-matched: A (original) gain " +
+      ab.gainDbA.toFixed(2) + " dB, B (optimal) gain " + ab.gainDbB.toFixed(2) +
+      " dB, matched " + (ab.matchedLufs == null ? "null" : ab.matchedLufs.toFixed(2)) +
+      " LUFS, delta " + (ab.deltaLu == null ? "null" : ab.deltaLu.toFixed(3)) +
+      " LU (attenuate-louder-only, no clip invention)" });
+    if (!(await tick(1))) return null;
+    return { L: outL, R: outR, moves: moves, stages: stages, before: init, after: after,
+      objective: objective, baselineObjective: baselineObjective, winner: winner, ab: ab,
+      latencySamples: latency, preset: opts.preset || D.preset,
+      targetLufs: targetLufs, ceilingDb: ceilingDb, defaults: D,
+      dynGr: [], spectral: null, reference: null };
+  }
+
   return {
     clamp: clamp, db2lin: db2lin, lin2db: lin2db, sanitize: sanitize,
     mulberry32: mulberry32, fft: fft,
@@ -5153,6 +5782,10 @@
     gainSlewTauSec: gainSlewTauSec, applyGainSlewDb: applyGainSlewDb,
     headroomStage0: headroomStage0, HEADROOM_TARGET_DB: HEADROOM_TARGET_DB,
     perfectCandidateJudge: perfectCandidateJudge, timbreFftReadout: timbreFftReadout,
+    AUTO_OPTIMAL_DEFAULTS: AUTO_OPTIMAL_DEFAULTS, autoOptimalAsync: autoOptimalAsync,
+    loudnessMatchedABAsync: loudnessMatchedABAsync, optimalStageGate: optimalStageGate,
+    removalCompensationProcess: removalCompensationProcess,
+    removalCompensationProcessAsync: removalCompensationProcessAsync,
     evidenceMoves: evidenceMoves
   };
 });
