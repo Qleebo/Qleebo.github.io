@@ -198,6 +198,11 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
       <span class="pill">seeded · deterministic (same browser + settings)</span>
       <span class="pill">export <b>48 kHz / 24-bit WAV</b></span>
     </div>
+    <div class="btnrow" role="group" aria-label="One-button perfect" style="margin-top:14px">
+      <button class="perfect" id="topPerfectBtn" type="button" style="flex:1;min-width:220px;font-size:17px;padding:14px">✦ 1 · PERFECT MIX + MASTER</button>
+      <button class="primary" id="topAutoOptimalBtn" type="button" style="flex:1;min-width:220px;font-size:17px;padding:14px">⭐ 2 · AUTO OPTIMAL — hierarchy [0]→[7]</button>
+    </div>
+    <p class="small mut">Simple: upload once, press one button. Both run the same engines as their panels below; only one automatic run at a time (mutual lock — the other buttons disable until it finishes or is cancelled).</p>
   </header><nav class="card" id="uniNav" aria-label="Workstation sections" style="position:sticky;top:8px;z-index:20">
   <div class="btnrow" style="margin-top:0">
     <a class="btn" href="#sourcePanel">⬆ Upload + source</a>
@@ -916,7 +921,7 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
     <h2>Where the native plugin stands</h2>
     <p class="small mut">This page is the live test surface. The real product — a clean-room native Windows VST3 for
     FL Studio — is built in verified hourly cycles, 24/7 until <b>22 Dec 2026, 04:48 CET</b>.
-    Verified state as of <b>2026-12-17</b>: native test suite <b>276 passed, 0 failed</b> (tests/test_main.cpp, sections 1–37 + registry pins; host-adapter registry <b>352 params</b>); CLI oracle <b>452/452</b> incl. external sidechain WAV input (<b>--sidechain-wav</b>, mono/stereo, SRC-aligned rate, measured peak duck, silent key duck exactly 0) and removal-compensation module 30 Hz/16 kHz <b>36/36</b> native + <b>21/21</b> web (audition only, not in AUTO/PERFECT export yet); hostile hardening cycles green (dynamic EQ / imager / vocal / pink reset+copy-fork). No VST3/Windows/FL proof yet — Manager PC retest is the deciding gate.</p>
+    Verified state as of <b>2026-12-17</b>: native test suite <b>276 passed, 0 failed</b> (tests/test_main.cpp, sections 1–37 + registry pins; host-adapter registry <b>352 params</b>); CLI oracle <b>452/452</b> incl. external sidechain WAV input (<b>--sidechain-wav</b>, mono/stereo, SRC-aligned rate, measured peak duck, silent key duck exactly 0) and removal-compensation module 30 Hz/16 kHz <b>36/36</b> native + <b>21/21</b> web (standalone audition monitor-only; AUTO OPTIMAL stage [3] runs it quality-gated into audition/export); hostile hardening cycles green (dynamic EQ / imager / vocal / pink reset+copy-fork). No VST3/Windows/FL proof yet — Manager PC retest is the deciding gate.</p>
     <div class="steps">
       <div class="step"><div class="n">PHASE 1 · CORE CHAIN</div><h4>Mastering core <span class="tag">✓ 24/24</span></h4>
         <p>Trim, mono-maker, EQ, glue, ADAA tanh saturation, true-peak limiter. Ceiling never exceeded on adversarial
@@ -1042,6 +1047,28 @@ function mulberry32(seed){let a=seed>>>0;return function(){a|=0;a=a+0x6D2B79F5|0
 function fnv(str){let h=0x811c9dc5;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,0x01000193)}return (h>>>0).toString(16).padStart(8,"0")}
 function download(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800)}
 function setStatus(id,msg){$(id).textContent=msg}
+/* Mutual run lock (2026-12-17): AUTO / AUTO OPTIMAL / ORCHESTRATE /
+   PERFECT / Verify share source+result state, so exactly one runs at
+   a time. Acquire disables every run-start button (incl. top mirrors
+   + QA proxy); cancel buttons are never locked. Release by owner
+   only, re-enables run-start buttons (audition/export state is owned
+   by setAutoResult and untouched here). */
+const RUN_LOCK_IDS=["perfectBtn","autoBtn","autoOptimalBtn","autoOrchBtn","verifyBtn","qaRun","topPerfectBtn","topAutoOptimalBtn"];
+window.__qleeboRunLock=null;
+window.qleeboAcquireRunLock=function(owner){
+  if(window.__qleeboRunLock)return false;
+  window.__qleeboRunLock=owner;
+  RUN_LOCK_IDS.forEach(function(id){var b=document.getElementById(id);if(b)b.disabled=true;});
+  return true;
+};
+window.qleeboReleaseRunLock=function(owner){
+  if(window.__qleeboRunLock!==owner)return false;
+  window.__qleeboRunLock=null;
+  RUN_LOCK_IDS.forEach(function(id){var b=document.getElementById(id);if(b)b.disabled=false;});
+  return true;
+};
+$("topPerfectBtn").addEventListener("click",function(){$("perfectBtn").click();});
+$("topAutoOptimalBtn").addEventListener("click",function(){$("autoOptimalBtn").click();});
 
 /* ============================== parameters ============================== */
 const PARAM_DEFS=[
@@ -2228,6 +2255,11 @@ function scoreCandidate(a,p,target,baseCrest){
 }
 async function perfectMaster(){
   if(!source)return;
+  if(!window.qleeboAcquireRunLock("perfect")){setStatus("perfectStatus","Another automatic run is in progress — PERFECT waits (mutual lock). Cancel or let it finish first.");return;}
+  try{ return await perfectMasterLocked(); }
+  finally{ window.qleeboReleaseRunLock("perfect"); }
+}
+async function perfectMasterLocked(){
   const btn=$("perfectBtn"); btn.disabled=true;
   $("prog").style.display="block";
   const target=parseFloat($("targetSel").value);
@@ -2481,7 +2513,7 @@ $("renderBtn").addEventListener("click",async e=>{
   await renderFullCompare(); e.currentTarget.disabled=false;
 });
 $("perfectBtn").addEventListener("click",()=>perfectMaster().catch(err=>{
-  setStatus("perfectStatus","Optimiser error: "+err.message); $("perfectBtn").disabled=false;
+  setStatus("perfectStatus","Optimiser error: "+err.message); window.qleeboReleaseRunLock("perfect");
 }));
 $("resetBtn").addEventListener("click",()=>{
   PARAM_DEFS.forEach(d=>params[d.k]=d.def);
@@ -4221,6 +4253,10 @@ TESTS.forEach(t => {
   testsEl.appendChild(d);
 });
 $("verifyBtn").onclick = async () => {
+  if(!window.qleeboAcquireRunLock("verify"))return;
+  try{ await verifyLocked(); } finally{ window.qleeboReleaseRunLock("verify"); }
+};
+async function verifyLocked(){
   document.body.dataset.qaCertified="false";var _qg=document.getElementById("qaGate");if(_qg){_qg.textContent="QA running — certified claim blocked";_qg.className="pill fail";}
   $("verifyBtn").disabled = true;
   let passed = 0;
@@ -4242,7 +4278,7 @@ $("verifyBtn").onclick = async () => {
   $("verifySummary").innerHTML = "<b>" + passed + "/" + TESTS.length + " measured PASS</b>";
   logEvent("verify", "suite finished: " + passed + "/" + TESTS.length + " PASS");
   $("verifyBtn").disabled = false;
-};
+}
 logEvent("page", "QLEEBO unified workstation loaded");
 
 /* Visible AUTO stage checklist renderer (hour-1030): statuses come from
@@ -4320,6 +4356,10 @@ window.renderAutoStageChecklist=function(stages){
   var autoCancelBtn=document.getElementById('autoCancelBtn');
   if(autoCancelBtn) autoCancelBtn.addEventListener('click',function(){autoCancelled=true;});
   btn.addEventListener('click',async function(){
+   if(!window.qleeboAcquireRunLock("auto")){statusEl.textContent='Another automatic run is in progress — AUTO waits (mutual lock).';return;}
+   try{ await autoRunLocked(); } finally{ window.qleeboReleaseRunLock("auto"); }
+  });
+  async function autoRunLocked(){
    autoCancelled=false; btn.disabled=true; var ob0=document.getElementById('autoOrchBtn'); if(ob0)ob0.disabled=true; setAutoResult(null,0,null);
    var pw=document.getElementById('autoProgWrap'),pb=document.getElementById('autoProgBar'),pt=document.getElementById('autoProgText');
    if(pw)pw.style.display='block'; if(autoCancelBtn)autoCancelBtn.disabled=false;
@@ -4379,12 +4419,16 @@ window.renderAutoStageChecklist=function(stages){
     if(window.qleeboLogError)window.qleeboLogError('auto','AUTO panel',err,'previous output cleared');
     logEvent('auto','AUTO run failed: '+(err&&err.message?err.message:String(err)));
    }finally{ btn.disabled=false; var ob1=document.getElementById('autoOrchBtn'); if(ob1)ob1.disabled=false; if(autoCancelBtn)autoCancelBtn.disabled=true; }
-  });
+  }
   var orchBtn=document.getElementById('autoOrchBtn'), orchCancel=document.getElementById('autoOrchCancel');
   var orchStatus=document.getElementById('autoOrchStatus'), orchMoves=document.getElementById('autoMoves');
   var orchCancelled=false;
   if(orchCancel) orchCancel.addEventListener('click',function(){ orchCancelled=true; });
   if(orchBtn) orchBtn.addEventListener('click',async function(){
+    if(!window.qleeboAcquireRunLock("orchestrate")){orchStatus.textContent='Another automatic run is in progress — ORCHESTRATE waits (mutual lock).';return;}
+    try{ await orchRunLocked(); } finally{ window.qleeboReleaseRunLock("orchestrate"); }
+  });
+  async function orchRunLocked(){
     var Q=window.QLEEBO_DSP, sr=22050, N=sr;
     var preset=document.getElementById('autoPreset').value;
     var upO=window.QLEEBO_UNIFIED&&QLEEBO_UNIFIED.unifiedSource();
@@ -4432,7 +4476,7 @@ window.renderAutoStageChecklist=function(stages){
       if(window.qleeboLogError) window.qleeboLogError('auto-orchestrate','AUTO panel',err,'previous output cleared; audition/export disabled');
       logEvent('auto','AUTO orchestration failed: '+(err&&err.message?err.message:String(err)));
     }finally{ orchBtn.disabled=false; btn.disabled=false; if(orchCancel) orchCancel.disabled=true; }
-  });
+  }
   /* AUTO OPTIMAL one-button wiring: strict hierarchy in qleebo-dsp.js
      autoOptimalAsync; result feeds same audition/export; A/B matched. */
   var optBtn=document.getElementById('autoOptimalBtn');
@@ -4464,6 +4508,10 @@ window.renderAutoStageChecklist=function(stages){
   if(abA)abA.addEventListener('click',function(){playAB('A');});
   if(abB)abB.addEventListener('click',function(){playAB('B');});
   if(optBtn) optBtn.addEventListener('click',async function(){
+    if(!window.qleeboAcquireRunLock("auto-optimal")){statusEl.textContent='Another automatic run is in progress — AUTO OPTIMAL waits (mutual lock).';return;}
+    try{ await optRunLocked(); } finally{ window.qleeboReleaseRunLock("auto-optimal"); }
+  });
+  async function optRunLocked(){
     var Q=window.QLEEBO_DSP, sr=22050;
     var preset=document.getElementById('autoPreset').value;
     var pt=document.getElementById('autoOptimalProgText'), pb=document.getElementById('autoOptimalProgBar');
@@ -4538,7 +4586,7 @@ window.renderAutoStageChecklist=function(stages){
     }finally{ optBtn.disabled=false; btn.disabled=false;
       var ob2=document.getElementById('autoOrchBtn'); if(ob2)ob2.disabled=false;
       if(optCancel)optCancel.disabled=true; }
-  });
+  }
 })();
 
 })();
@@ -5131,7 +5179,7 @@ $("remCompRunBtn").addEventListener("click",async function(){
     $("remCompRead").textContent="Done: "+(n/src.sr).toFixed(1)+" s @ "+src.sr+" Hz, latency 0. "+
       (sub?"30 Hz sub removed "+fmt(r.removedSubRmsDb)+" → 60/90 Hz compensation "+fmt(r.compSubRmsDb)+". ":"")+
       (air?"16 kHz air removed "+fmt(r.removedAirRmsDb)+" → 8–12 kHz brightness "+fmt(r.compAirRmsDb)+". ":"")+
-      "Peak "+r.peak.toFixed(3)+". No removal = no invention (gain gated by measured removed energy, cap +6 dB). Audition to hear it; monitor only, not in AUTO/PERFECT export yet.";
+      "Peak "+r.peak.toFixed(3)+". No removal = no invention (gain gated by measured removed energy, cap +6 dB). Audition to hear it; standalone panel is monitor-only — AUTO OPTIMAL stage [3] runs the same compensation quality-gated into its audition/export.";
   }catch(e){ err("removal-comp",e,"no result kept");
     $("remCompRead").textContent="Removal compensation failed: "+e.message; }
   finally{ btn.disabled=false; }
