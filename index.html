@@ -146,26 +146,25 @@ a{color:var(--cyan)}
 @media(max-width:820px){.card{backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:0 6px 18px rgba(0,0,0,.4)}}
 .card{content-visibility:auto;contain-intrinsic-size:auto 560px}
 
-/* DAW-engine component styles, scoped so the two former pages cannot collide */
-#dawZone .card{background:linear-gradient(160deg,var(--glass2),var(--glass));border:1px solid var(--line);
+/* Manual-mastering component styles, scoped to #masterZone */
+#masterZone .card{background:linear-gradient(160deg,var(--glass2),var(--glass));border:1px solid var(--line);
     border-radius:18px;padding:16px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
-    box-shadow:0 10px 34px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.14)}#dawZone h1{font-size:26px;margin:0;letter-spacing:.04em}#dawZone h1 .q{background:linear-gradient(90deg,var(--cyan),var(--violet),var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent}#dawZone h2{font-size:17px;margin:0 0 4px;letter-spacing:.03em}#dawZone .sub{color:var(--dim);font-size:13px;line-height:1.5;margin:4px 0 0}#dawZone .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}#dawZone .spacer{flex:1}#dawZone a{color:var(--cyan)}#dawZone button{min-height:44px;padding:10px 16px;border-radius:12px;border:1px solid var(--line);
+    box-shadow:0 10px 34px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.14)}#masterZone h1{font-size:26px;margin:0;letter-spacing:.04em}#masterZone h1 .q{background:linear-gradient(90deg,var(--cyan),var(--violet),var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent}#masterZone h2{font-size:17px;margin:0 0 4px;letter-spacing:.03em}#masterZone .sub{color:var(--dim);font-size:13px;line-height:1.5;margin:4px 0 0}#masterZone .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}#masterZone .spacer{flex:1}#masterZone a{color:var(--cyan)}#masterZone button{min-height:44px;padding:10px 16px;border-radius:12px;border:1px solid var(--line);
     background:linear-gradient(160deg,rgba(62,230,255,.20),rgba(157,123,255,.20));color:var(--text);
-    font-size:15px;font-weight:600;cursor:pointer;touch-action:manipulation}#dawZone button:active{transform:translateY(1px)}#dawZone button.primary{background:linear-gradient(90deg,#0e7ea8,#6a4fd0);border-color:rgba(62,230,255,.6)}#dawZone button.on{background:linear-gradient(90deg,#0a8f6a,#0e7ea8);border-color:var(--good)}#dawZone button.small{min-height:40px;padding:7px 12px;font-size:13px}#dawZone button:disabled{opacity:.45}#dawZone input[type=number]{width:76px;min-height:44px;border-radius:10px;border:1px solid var(--line);
-    background:rgba(4,10,30,.7);color:var(--text);font-size:16px;padding:6px 10px}#dawZone input[type=range]{width:100%;height:36px;accent-color:var(--cyan);touch-action:pan-y}#dawZone .bigread{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.05em}#dawZone .pill{display:inline-block;padding:4px 10px;border-radius:999px;border:1px solid var(--line);
-    font-size:12px;color:var(--dim);background:rgba(4,10,30,.5)}#dawZone .pill b{color:var(--text)}#dawZone .mixer{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}#dawZone .chan{background:rgba(4,10,30,.45);border:1px solid var(--line);border-radius:14px;padding:12px}#dawZone .chan h3{margin:0 0 8px;font-size:15px}#dawZone .chan label{font-size:12px;color:var(--dim);display:flex;justify-content:space-between}#dawZone .chan label output{color:var(--text);font-variant-numeric:tabular-nums}#dawZone .meter{height:12px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden;margin:6px 0 2px}#dawZone .meter i{display:block;height:100%;width:0%;border-radius:6px;
-    background:linear-gradient(90deg,#1fd67a 55%,#ffd166 78%,#ff5d7a 95%)}#dawZone .peakdb{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}#dawZone .msrow{display:flex;gap:8px;margin-top:8px}#dawZone .msrow button{flex:1;min-height:40px;padding:6px 0;font-size:13px}#dawZone button.mute-on{background:linear-gradient(90deg,#a83a50,#7a2440);border-color:var(--bad)}#dawZone button.solo-on{background:linear-gradient(90deg,#a87c0e,#8f6a0a);border-color:var(--warn)}#dawZone .piano{display:grid;grid-template-columns:repeat(auto-fit,minmax(52px,1fr));gap:6px}#dawZone .key{min-height:64px;border-radius:10px;font-size:13px;padding:6px 2px;
-    background:linear-gradient(180deg,#f4f8ff,#c9d9f2);color:#12244d;border:1px solid rgba(255,255,255,.5)}#dawZone .key.black{background:linear-gradient(180deg,#2a3560,#0a1130);color:#cfe6ff;border-color:var(--line)}#dawZone .key:active,#dawZone .key.held{outline:2px solid var(--cyan)}#dawZone .seq{display:grid;grid-template-columns:44px repeat(16,1fr);gap:3px;align-items:center}#dawZone .seq .rlab{font-size:11px;color:var(--dim);text-align:right;padding-right:4px}#dawZone .cell{min-height:30px;height:30px;padding:0;border-radius:6px;border:1px solid rgba(110,200,255,.18);
-    background:rgba(255,255,255,.05)}#dawZone .cell.beat{background:rgba(255,255,255,.11)}#dawZone .cell.on{background:linear-gradient(160deg,var(--cyan),var(--violet));border-color:var(--cyan)}#dawZone .cell.now{outline:2px solid rgba(255,255,255,.75);outline-offset:-2px}#dawZone .lab{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}#dawZone .ctl{background:rgba(4,10,30,.45);border:1px solid var(--line);border-radius:14px;padding:12px}#dawZone .ctl label{font-size:13px;font-weight:600;display:flex;justify-content:space-between;gap:8px}#dawZone .ctl label output{color:var(--cyan);font-variant-numeric:tabular-nums;white-space:nowrap}#dawZone .ctl p{margin:2px 0 0;font-size:12px;color:var(--dim);line-height:1.45}#dawZone .test{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;padding:10px 0;border-bottom:1px solid rgba(110,200,255,.15)}#dawZone .test:last-child{border-bottom:none}#dawZone .test .name{font-weight:600;font-size:14px;flex:1 1 220px}#dawZone .test .meas{font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums;flex:2 1 260px}#dawZone .badge{font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--dim)}#dawZone .badge.pass{color:#04240f;background:var(--good);border-color:var(--good)}#dawZone .badge.fail{color:#2b0410;background:var(--bad);border-color:var(--bad)}#dawZone ol.steps{margin:8px 0;padding-left:22px;line-height:1.65;font-size:14px}#dawZone ol.steps b{color:var(--cyan)}#dawZone .fault{padding:8px 10px;border:1px solid rgba(255,209,102,.4);border-radius:10px;margin:6px 0;font-size:13px;background:rgba(60,44,4,.35)}#dawZone .fault.ok{border-color:rgba(61,255,176,.4);background:rgba(4,50,32,.35)}#dawZone .fault code{color:var(--warn);font-weight:700}#dawZone .fault.ok code{color:var(--good)}#dawZone textarea{width:100%;min-height:74px;border-radius:12px;border:1px solid var(--line);
-    background:rgba(4,10,30,.7);color:var(--text);font-size:15px;padding:10px;font-family:inherit}#dawZone .log{max-height:220px;overflow:auto;font-size:12px;font-variant-numeric:tabular-nums;
-    background:rgba(4,10,30,.55);border:1px solid var(--line);border-radius:12px;padding:10px;line-height:1.6}#dawZone .log .t{color:var(--dim)}#dawZone .note{font-size:12px;color:var(--dim);line-height:1.55}#dawZone .readouts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#dawZone .card{content-visibility:auto;contain-intrinsic-size:auto 520px}
+    font-size:15px;font-weight:600;cursor:pointer;touch-action:manipulation}#masterZone button:active{transform:translateY(1px)}#masterZone button.primary{background:linear-gradient(90deg,#0e7ea8,#6a4fd0);border-color:rgba(62,230,255,.6)}#masterZone button.on{background:linear-gradient(90deg,#0a8f6a,#0e7ea8);border-color:var(--good)}#masterZone button.small{min-height:40px;padding:7px 12px;font-size:13px}#masterZone button:disabled{opacity:.45}#masterZone input[type=number]{width:76px;min-height:44px;border-radius:10px;border:1px solid var(--line);
+    background:rgba(4,10,30,.7);color:var(--text);font-size:16px;padding:6px 10px}#masterZone input[type=range]{width:100%;height:36px;accent-color:var(--cyan);touch-action:pan-y}#masterZone .bigread{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.05em}#masterZone .pill{display:inline-block;padding:4px 10px;border-radius:999px;border:1px solid var(--line);
+    font-size:12px;color:var(--dim);background:rgba(4,10,30,.5)}#masterZone .pill b{color:var(--text)}#masterZone .chan label{font-size:12px;color:var(--dim);display:flex;justify-content:space-between}#masterZone .chan label output{color:var(--text);font-variant-numeric:tabular-nums}#masterZone .meter{height:12px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden;margin:6px 0 2px}#masterZone .meter i{display:block;height:100%;width:0%;border-radius:6px;
+    background:linear-gradient(90deg,#1fd67a 55%,#ffd166 78%,#ff5d7a 95%)}#masterZone .peakdb{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}#masterZone .key:active,#masterZone .cell{min-height:30px;height:30px;padding:0;border-radius:6px;border:1px solid rgba(110,200,255,.18);
+    background:rgba(255,255,255,.05)}#masterZone .cell.beat{background:rgba(255,255,255,.11)}#masterZone .cell.on{background:linear-gradient(160deg,var(--cyan),var(--violet));border-color:var(--cyan)}#masterZone .cell.now{outline:2px solid rgba(255,255,255,.75);outline-offset:-2px}#masterZone .lab{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}#masterZone .ctl{background:rgba(4,10,30,.45);border:1px solid var(--line);border-radius:14px;padding:12px}#masterZone .ctl label{font-size:13px;font-weight:600;display:flex;justify-content:space-between;gap:8px}#masterZone .ctl label output{color:var(--cyan);font-variant-numeric:tabular-nums;white-space:nowrap}#masterZone .ctl p{margin:2px 0 0;font-size:12px;color:var(--dim);line-height:1.45}#masterZone .test{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;padding:10px 0;border-bottom:1px solid rgba(110,200,255,.15)}#masterZone .test:last-child{border-bottom:none}#masterZone .test .name{font-weight:600;font-size:14px;flex:1 1 220px}#masterZone .test .meas{font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums;flex:2 1 260px}#masterZone .badge{font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--dim)}#masterZone .badge.pass{color:#04240f;background:var(--good);border-color:var(--good)}#masterZone .badge.fail{color:#2b0410;background:var(--bad);border-color:var(--bad)}#masterZone ol.steps{margin:8px 0;padding-left:22px;line-height:1.65;font-size:14px}#masterZone ol.steps b{color:var(--cyan)}#masterZone .fault{padding:8px 10px;border:1px solid rgba(255,209,102,.4);border-radius:10px;margin:6px 0;font-size:13px;background:rgba(60,44,4,.35)}#masterZone .fault.ok{border-color:rgba(61,255,176,.4);background:rgba(4,50,32,.35)}#masterZone .fault code{color:var(--warn);font-weight:700}#masterZone .fault.ok code{color:var(--good)}#masterZone textarea{width:100%;min-height:74px;border-radius:12px;border:1px solid var(--line);
+    background:rgba(4,10,30,.7);color:var(--text);font-size:15px;padding:10px;font-family:inherit}#masterZone .log{max-height:220px;overflow:auto;font-size:12px;font-variant-numeric:tabular-nums;
+    background:rgba(4,10,30,.55);border:1px solid var(--line);border-radius:12px;padding:10px;line-height:1.6}#masterZone .log .t{color:var(--dim)}#masterZone .note{font-size:12px;color:var(--dim);line-height:1.55}#masterZone .readouts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#masterZone .card{content-visibility:auto;contain-intrinsic-size:auto 520px}
 
-#dawZone .card{margin-top:16px}
+#masterZone .card{margin-top:16px}
 #uniNav .btn{text-decoration:none;display:inline-flex;align-items:center;min-height:44px}
-section[id],#dawZone,#autoPanel{scroll-margin-top:150px}
+section[id],#masterZone,#autoPanel{scroll-margin-top:150px}
 #newBanner{border:1px solid rgba(62,230,255,.55);background:linear-gradient(90deg,rgba(14,126,168,.35),rgba(106,79,208,.35));border-radius:14px;padding:12px 16px;margin:14px 0;font-size:14px;line-height:1.55}
 .progwrap{display:none;margin-top:10px}.progbar{height:12px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden}.progbar i{display:block;height:100%;width:0%;background:linear-gradient(90deg,var(--cyan),var(--violet));transition:width .15s}
-@media(max-width:700px){#uniNav{position:static !important}section[id],#dawZone,#autoPanel{scroll-margin-top:16px}}
+@media(max-width:700px){#uniNav{position:static !important}section[id],#masterZone,#autoPanel{scroll-margin-top:16px}}
 html,body{overflow-x:clip}
 #shellBar{position:sticky;bottom:8px;z-index:40;display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0;
  background:rgba(6,14,34,.92);border:1px solid var(--line);border-radius:16px;padding:10px 12px;margin-top:16px;backdrop-filter:blur(12px)}
@@ -175,82 +174,79 @@ html,body{overflow-x:clip}
 .chainnode{flex:1 1 104px;min-width:0;border:1px solid var(--line);border-radius:12px;padding:8px;background:rgba(4,12,28,.6)}
 .chainnode b{display:block;font-size:12px}.chainnode span{font-size:11px;color:var(--mut);display:block;line-height:1.4}
 .chainnode button{width:100%;margin-top:6px;min-height:36px}.chainnode.off{opacity:.55;border-style:dashed}
-body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysisPanel{display:none}
-#labDrawer{display:none}body[data-shell-mode="lab"] #labDrawer{display:block}
+
+#labDrawer{display:none}
 .modebtn.on{background:linear-gradient(92deg,var(--cyan),var(--violet));color:#04121f}
 #qaGate.fail{color:var(--red)}#qaGate.pass{color:var(--green)}
 @media(max-width:700px){#shellBar{bottom:0;border-radius:14px 14px 0 0}.shellmeters{flex-basis:100%}}
+
+/* declutter 2026-12-17: clean dynamic-automatic first screen */
+#newBanner summary{cursor:pointer;font-weight:800}
+#heroDrop{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;border:2px dashed rgba(103,232,249,.65);background:linear-gradient(160deg,rgba(8,47,73,.65),rgba(30,27,75,.55));border-radius:18px;padding:22px 16px;margin-top:16px;cursor:pointer;font-weight:850;font-size:18px}
+#heroDrop small{font-weight:600;font-size:12.5px;color:var(--mut)}
+#heroDrop.drag{border-color:var(--green);background:rgba(6,60,44,.65)}
+.heroBtns{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
+.heroBtns button{flex:1 1 240px;min-width:0;margin-top:0}
+#topAutoOptimalBtn{border:0;border-radius:18px;color:#04121f;font-weight:900;background:linear-gradient(92deg,var(--green),#67e8f9);box-shadow:0 14px 44px rgba(52,211,153,.32)}
+.stages{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;margin-top:14px}
+.stage{border:1px solid var(--line);border-radius:12px;padding:9px 10px;background:rgba(4,12,28,.6);font-size:12px;color:var(--mut);line-height:1.45}
+.stage b{display:block;color:var(--cyan);font-family:var(--mono);font-size:12px}
+details.adv{margin-top:16px}
+details.adv>summary{cursor:pointer;font-weight:850;font-size:16px;padding:4px 0;list-style-position:outside}
+details.adv>summary small{display:block;font-weight:600;font-size:12.5px;color:var(--mut);margin-top:3px}
+#uniNav{padding:10px 12px}
+#uniNav .btnrow{flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px}
+#uniNav .btn{flex:none;min-height:38px;padding:7px 12px;font-size:13px}
+@media(max-width:560px){.hero{padding-top:10px}#heroDrop{padding:18px 12px;font-size:16px}.stages{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head>
 <body>
 <div class="wrap">
-<div class="wrap">
 
-  <div id="newBanner" role="status"><b>NEW 2026-12-17: ⭐ AUTO OPTIMAL — one button, strict hierarchy [0] trim/DC → [1] repair → [2] phase/mono bass → [3] corrective EQ + removal compensation → [4] saturation → [5] dynamics/SIDECHAIN DYNAMIC EQ → [6] width/reverb → [7] glue + true-peak ceiling.</b> Every stage measured before/after in the move log; a tier-invariant violation reverts that stage and blocks later moves; final output must beat-or-match the identity baseline or the baseline wins. Progress + cancel, A/B loudness-matched audition, same audition/export as AUTO. Default optimal settings are the page defaults (Streaming −14 LUFS / −1 dBTP, strength 100%, repair on, noise-add off, compensation on). <a href="#autoOptimalBtn" style="color:inherit;text-decoration:underline">Jump to AUTO OPTIMAL in the AUTO card</a>. Also: <b>External sidechain WAV input</b> is labelled in the AUTO card (upload a kick/bass/vocal WAV stem; external bands duck from it, aligned from 0:00) and a <b>REMOVAL COMPENSATION — 30 Hz sub / 16 kHz air</b> panel sits beside it: removing 30 Hz adds measured 60/90 Hz mono-safe harmonics, removing 16 kHz adds measured 8–12 kHz brightness, no removal = no invention. Standalone panel is audition/monitor; the same compensation now also runs inside AUTO OPTIMAL stage [3], quality-gated, and reaches its export when accepted. Also: vocal / repair readiness panel in the AUTO card (measured sibilance proxy + repair stage state on your track, chunked). <b>🎛 SIDECHAIN DYNAMIC EQ</b> is in the AUTO card below — <a href="#scDynPanel" style="color:inherit;text-decoration:underline">jump straight to the 4-band panel</a> (sticky-nav “Sidechain dynamic EQ” too), now with a demo kick key so external bands duck with no stem upload, editable freq/Q per band, and a measured peak-duck bar chart. <b>2026-12-16:</b> AUTO MIX + MASTER and AUTO ORCHESTRATE now run chunked async with visible progress + cancel (chunked, progress + cancel), exact BS.1770 loudness, dynamic EQ + sidechain + mastering comp + FDN space in ORCHESTRATE. In the AUTO card below: FFT 2048/4096 selector with real bin/latency labels, reference-track slot with amount + visible proposals now merged into the AUTO render (quality-gate revert, slot-absent bit-identical), spectral repair + noise gate + de-reverb AUTO stage (quality-gated only-improving, noise-add off by default) with a visible stage checklist, a per-band sidechain dynamic EQ panel (external stem or honest no-sidechain), a visible 24-band node/GR strip under the spectrum (section 04; GR only from measured dynamic runs, static gain never relabelled GR), measured kick/bass/mids/highs correlation, sidechain (Punch) + FDN (Space) lines in the AUTO stage checklist, a PERFECT candidate winner/reasons checklist (only-improving; no winner = identity, nothing applied), and a timbre readout at the selected FFT size (pink corridor ±3 dB, 4000 log-band geometry). Lag fix 2026-12-17: test signal generates chunked in idle time after first paint (upload first and it never overwrites yours), spectral duck + phone/mono translation guard + AUTO/PERFECT loops are chunked async with cancel, and meter/bridge/watchdog animation loops stop when idle and restart on play/activity. If buttons look stale, hard-refresh (Ctrl+F5) — Pages cache is ~10 min.</div>
+
   <header class="hero">
-    <div class="micro">QLEEBO OZONE · Web test surface · Native VST3 in build</div>
-    <h1>All-in-One<br><span class="g">Automatic Dynamic Workstation</span></h1>
-    <p>One workstation, function 1–100, no splitting: <b>one upload · one analysis · one move log</b>. Upload a track once — PERFECT MIX + MASTER, AUTO and AUTO ORCHESTRATE all run on that same track, beside the DAW transport, mixer, piano/sequencer and plugin lab. Audio never leaves this tab; meters and analysis are computed from your audio in your browser, loudness is BS.1770 gated (not certified), true-peak a labelled estimate, and static or uncalibrated items are labelled where they occur.</p>
-    <div class="pills">
-      <span class="pill">native core <b>276/276 tests</b> (static report, not measured here)</span>
-      <span class="pill">24-band skeleton EQ (static) · dynamic bank in native core</span>
-      <span class="pill">pink-noise skeleton</span>
-      <span class="pill">seeded · deterministic (same browser + settings)</span>
-      <span class="pill">export <b>48 kHz / 24-bit WAV</b></span>
+    <div class="micro">QLEEBO OZONE · All-in-one · Dynamic automatic</div>
+    <h1>Upload. Press one button.<br><span class="g">Perfect mix + master.</span></h1>
+    <label id="heroDrop" for="fileIn">⬆ Drop your track here, or tap to upload<small>WAV / MP3 / FLAC · processed locally in this tab, never uploaded · synthetic demo until you upload</small></label>
+    <div class="heroBtns" role="group" aria-label="One-button automatic">
+      <button class="perfect" id="topPerfectBtn" type="button">✦ 1 · PERFECT MIX + MASTER</button>
+      <button id="topAutoOptimalBtn" type="button">⭐ 2 · AUTO OPTIMAL</button>
     </div>
-    <div class="btnrow" role="group" aria-label="One-button perfect" style="margin-top:14px">
-      <button class="perfect" id="topPerfectBtn" type="button" style="flex:1;min-width:220px;font-size:17px;padding:14px">✦ 1 · PERFECT MIX + MASTER</button>
-      <button class="primary" id="topAutoOptimalBtn" type="button" style="flex:1;min-width:220px;font-size:17px;padding:14px">⭐ 2 · AUTO OPTIMAL — hierarchy [0]→[7]</button>
+    <p class="small" id="mixMasterIndicator" style="font-weight:700">① MIX first — balance · EQ · dynamics · stereo · sidechain, verified balanced → ② MASTER — loudness / true-peak only after the balance gate passes. Unbalanced mix = master blocked, named reason, no loudness push.</p>
+    <p class="small mut" id="mixGateRead" role="status">Balance gate: not run yet — MIX stage [0]–[6] must pass before MASTER stage [7].</p>
+    <p class="small mut">One workstation: one upload · one analysis · one move log. Dynamic automatic: defaults are already optimal (−14 LUFS / −1 dBTP, strength 100%, repair on, noise-add off). Manual controls below are editable, never required. Only one automatic run at a time; cancel leaves nothing half-applied.</p>
+    <div class="stages" aria-label="Strict signal hierarchy stages">
+      <div class="stage"><b>[0] Trim / DC</b>headroom first</div>
+      <div class="stage"><b>[1] Repair</b>spectral, only-improving</div>
+      <div class="stage"><b>[2] Phase / mono</b>mono-safe bass</div>
+      <div class="stage"><b>[3] Corrective EQ</b>+ removal compensation: 30 Hz→60/90 Hz, 16 kHz→8–12 kHz, measured</div>
+      <div class="stage"><b>[4] Saturation</b>anti-IMD</div>
+      <div class="stage"><b>[5] Dynamics</b>sidechain dynamic EQ</div>
+      <div class="stage"><b>[6] Width / space</b>M/S + reverb</div>
+      <div class="stage"><b>[7] Glue + ceiling</b>true-peak last</div>
     </div>
-    <p class="small mut">Simple: upload once, press one button. Both run the same engines as their panels below; only one automatic run at a time (mutual lock — the other buttons disable until it finishes or is cancelled).</p>
-  </header><nav class="card" id="uniNav" aria-label="Workstation sections" style="position:sticky;top:8px;z-index:20">
+  </header>
+<details id="newBanner"><summary>NEW 2026-12-17: MIX first → MASTER · ⭐ AUTO OPTIMAL · 🎛 SIDECHAIN DYNAMIC EQ · REMOVAL COMPENSATION — tap for detail</summary>
+    <p class="small mut">MIX first, MASTER second: automatic mix balance/EQ/dynamics/stereo/sidechain is verified balanced before any loudness/true-peak push; unbalanced = master blocked with named reason, no output kept. AUTO OPTIMAL: one button, strict hierarchy [0]→[7], every stage measured, tier violation reverts that stage, identity baseline wins if not beaten. Progress + cancel, loudness-matched A/B. <a href="#autoOptimalBtn">Jump to AUTO OPTIMAL</a> · <a href="#scDynPanel">Jump to sidechain dynamic EQ</a> (demo kick key, editable freq/Q, measured peak-duck chart). External sidechain WAV input stem + REMOVAL COMPENSATION 30 Hz/16 kHz panels are in the AUTO card; compensation also runs inside AUTO OPTIMAL stage [3], quality-gated. Defaults optimal automatic: Streaming −14 LUFS / −1 dBTP, strength 100%, repair on, noise-add off, compensation on. Chunked async everywhere — page stays responsive. Stale buttons? Hard-refresh (Ctrl+F5), Pages cache ~10 min.</p></details>
+<nav class="card" id="uniNav" aria-label="Workstation sections" style="position:sticky;top:8px;z-index:20">
   <div class="btnrow" style="margin-top:0">
     <a class="btn" href="#sourcePanel">⬆ Upload + source</a>
     <a class="btn" href="#perfectPanel">✦ PERFECT</a>
     <a class="btn" href="#autoPanel">▶ AUTO dynamic</a>
     <a class="btn" href="#scDynPanel" style="border:2px solid var(--cyan,#3ee6ff);font-weight:700">🎛 Sidechain dynamic EQ</a>
     <a class="btn" href="#analysisPanel">Analysis + faults</a>
-    <a class="btn" href="#dawZone">DAW · mixer · sequencer</a>
+    <a class="btn" href="#advDaw">Manual mastering</a>
     <a class="btn" href="#exportPanel">Export</a>
   </div>
   <p class="small mut" style="margin:8px 0 0">One upload · one analysis · one move log — every automatic engine below runs on the track you upload above (synthetic demo only until you upload).</p>
 </nav>
 
-<section class="card" id="instrumentShell" aria-label="Instrument shell">
-  <div class="micro">Instrument shell · clean-room workflow</div>
-  <h2>Simple · Studio · Lab</h2>
-  <p class="small mut">Progressive disclosure, same real engines underneath. Simple keeps source, PERFECT, AUTO and export. Studio adds analysis + DAW. Lab adds the QA drawer. One transport route at a time in the sticky bridge below: <b>Source track</b> and <b>DAW loop</b> are a separate transport each — the route selector says which one the bridge play button drives, never both silently.</p>
-  <div class="btnrow" role="group" aria-label="Shell mode">
-    <button class="btn modebtn" type="button" data-shell-mode="simple">Simple</button>
-    <button class="btn modebtn" type="button" data-shell-mode="studio">Studio</button>
-    <button class="btn modebtn" type="button" data-shell-mode="lab">Lab</button>
-    <span class="pill" id="qaGate">QA not run — certified claim blocked</span>
-    <button class="btn" id="qaRun" type="button">Run QA verifications</button>
-  </div>
-  <div id="chainStrip" aria-label="Signal chain strip"></div>
-  <p class="small mut">Chain bypass sets the real control(s) to neutral and restores your prior value on re-engage. “Exact” = neutral is identity for that node; “approx” = closest available neutral (mono/width, glue threshold, saturation 4× OS, limiter ceiling), labelled, never claimed bit-exact. Glue GR mirrors the live processed-chain readout.</p>
-  <div id="aiDiffPanel">
-    <h3>AI diff — accept / reject snapshot</h3>
-    <p class="small mut">Snapshot is taken automatically before PERFECT / AUTO / ORCHESTRATE, or manually here. Diff lists real parameter changes since the snapshot (PERFECT changes parameters; AUTO/ORCHESTRATE produce a separate result and do not change these controls, so their diff is honestly empty — undo there is re-run/cancel, not Reject). Manual changes also appear. Accept keeps them; Reject restores the snapshot values through the real controls.</p>
-    <div class="btnrow">
-      <button class="btn" id="aiSnapshot" type="button">Snapshot parameters</button>
-      <button class="btn" id="aiAccept" type="button" disabled>Accept changes</button>
-      <button class="btn" id="aiReject" type="button" disabled>Reject — restore snapshot</button>
-    </div>
-    <p class="small mut" id="aiDiffRead" role="status">No snapshot yet.</p>
-  </div>
-  <div id="labDrawer">
-    <h3>Lab drawer — QA</h3>
-    <p class="small mut">Honest test status: any FAIL, or tests not run, blocks every certified claim on this page. All-pass means QA-eligible only — loudness is still not a certified meter and true-peak is still a labelled estimate. Full measured tests live in the DAW Verify section; error log at page bottom.</p>
-    <div class="btnrow"><a class="btn" href="#dawZone">Open Verify section</a><a class="btn" href="#errorLogPanel">Open Error Log</a></div>
-  </div>
-</section>
 
 
   
 
-  <!-- SOURCE + TRANSPORT -->
-  <section class="card" id="sourcePanel" aria-label="Source and transport">
+  <!-- SOURCE -->
+  <section class="card" id="sourcePanel" aria-label="Source">
     <div class="micro">01 · Source</div>
     <h2 id="srcName">Built-in test signal</h2>
     <p class="small mut" id="srcMeta">Synthetic dance loop generated in code at 48 kHz — kick, sub bass, hats, pad, pluck.
@@ -292,13 +288,15 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
   <section class="card" id="perfectPanel" aria-label="One button master">
     <div class="micro">02 · One button</div>
     <h2>Perfect Mix + Master</h2>
+    <details class="adv"><summary>How PERFECT decides — seeded search, only-improving, honest limits</summary>
     <p class="small mut">Analyses the track, then runs a <b>seeded candidate search</b> on the loudest 8 s excerpt:
     every candidate is really rendered offline and quick-measured. The objective penalises loudness error, true-peak
     excess, crest loss, mono fold-down loss, harshness, correlation, spectral-corridor deviation and low-side energy.
     Estimated time: about 3–7 s per candidate on a desktop (15 candidates ≈ 45–100 s; fewer candidates = faster, 9 is the quick option). A final loudness correction pass re-renders once if the winner misses the target by more than 0.3 LU. Candidate 0 is your current settings and the only-improving judge (checklist below) applies a winner only if it beats candidate 0 by &gt; 0.02 with guards passing — no winner = identity, settings unchanged — so the winner can never be worse than where you started <em>on that excerpt
     under that objective</em> — not a guarantee for the full track or your ears. Ceiling and master are not searched
     (ceiling stays as set, master is monitor-only). Same seed + same audio + same starting settings + same browser
-    WebAudio implementation = same decision; compressor/waveshaper ballistics are browser-defined.</p>
+    WebAudio implementation = same decision; compressor/waveshaper ballistics are browser-defined.</p></details>
+    <details class="adv"><summary>Advanced PERFECT settings + engine button<small>Hero button 1 runs PERFECT MIX + MASTER (MIX verified balanced, then MASTER); defaults already optimal</small></summary>
     <div class="btnrow" style="align-items:end">
       <div class="field"><label for="targetSel">Loudness target</label>
         <select id="targetSel">
@@ -312,7 +310,7 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
       <div class="field"><label for="candSel">Candidates</label>
         <select id="candSel"><option>9</option><option selected>15</option><option>25</option></select></div>
     </div>
-    <button class="perfect" id="perfectBtn" type="button">✦ PERFECT MIX + MASTER<small>Analyse · seeded search · best candidate under stated objective</small></button>
+    <button class="perfect" id="perfectBtn" type="button">✦ PERFECT MIX + MASTER<small>MIX first: analyse balance · seeded search · balance gate · then MASTER loudness/true-peak</small></button></details>
     <div class="progress" id="prog"><i></i></div>
     <div class="status" id="perfectStatus"></div>
     <div id="perfectChecklist" role="status" aria-label="PERFECT candidate checklist" style="font-size:12px;white-space:pre-wrap;border:1px solid var(--line,#444);border-radius:8px;padding:8px;margin:8px 0">PERFECT candidate checklist — not run yet. Only-improving law: a candidate wins only if its score beats candidate 0 (current settings) by &gt; 0.02 with true-peak/mono/correlation guards passing. No winner = identity: current settings unchanged, nothing applied.</div>
@@ -328,6 +326,33 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
     1.5 dB²×1.4, correlation below 0.25²×30, corridor error²×2.2, low-side beyond 8%²×0.8.</p>
   </section>
 
+<section class="card" id="qaShell" aria-label="Quality gate">
+  <div class="micro">Quality gate · chain strip · AI diff</div>
+  <h2>Verified before claimed</h2>
+  <p class="small mut">One clean automatic MIX + MASTER workstation: upload, press hero button 1 or 2. QA gate below blocks every certified claim until measured verifications pass; chain strip and AI diff are advanced, collapsed.</p>
+  <div class="btnrow">
+    <span class="pill" id="qaGate">QA not run — certified claim blocked</span>
+    <button class="btn" id="qaRun" type="button">Run QA verifications</button>
+  </div>
+  <details class="adv"><summary>Chain strip · AI diff · Lab drawer<small>Advanced — automatic defaults already optimal</small></summary><div id="chainStrip" aria-label="Signal chain strip"></div>
+  <p class="small mut">Chain bypass sets the real control(s) to neutral and restores your prior value on re-engage. “Exact” = neutral is identity for that node; “approx” = closest available neutral (mono/width, glue threshold, saturation 4× OS, limiter ceiling), labelled, never claimed bit-exact. Glue GR mirrors the live processed-chain readout.</p>
+  <div id="aiDiffPanel">
+    <h3>AI diff — accept / reject snapshot</h3>
+    <p class="small mut">Snapshot is taken automatically before PERFECT / AUTO / ORCHESTRATE, or manually here. Diff lists real parameter changes since the snapshot (PERFECT changes parameters; AUTO/ORCHESTRATE produce a separate result and do not change these controls, so their diff is honestly empty — undo there is re-run/cancel, not Reject). Manual changes also appear. Accept keeps them; Reject restores the snapshot values through the real controls.</p>
+    <div class="btnrow">
+      <button class="btn" id="aiSnapshot" type="button">Snapshot parameters</button>
+      <button class="btn" id="aiAccept" type="button" disabled>Accept changes</button>
+      <button class="btn" id="aiReject" type="button" disabled>Reject — restore snapshot</button>
+    </div>
+    <p class="small mut" id="aiDiffRead" role="status">No snapshot yet.</p>
+  </div>
+  <div id="labDrawer">
+    <h3>Lab drawer — QA</h3>
+    <p class="small mut">Honest test status: any FAIL, or tests not run, blocks every certified claim on this page. All-pass means QA-eligible only — loudness is still not a certified meter and true-peak is still a labelled estimate. Full measured tests live in the Verify section; error log at page bottom.</p>
+    <div class="btnrow"><a class="btn" href="#advLab">Open Verify section</a><a class="btn" href="#errorLogPanel">Open Error Log</a></div>
+  </div>
+</details></section>
+  <details class="adv card" id="advAnalysis"><summary>Advanced — analysis · 24-band EQ · manual chain · faults<small>Manual controls, editable but not required — automatic defaults are optimal</small></summary>
   <!-- ANALYSIS -->
   <section class="card" id="analysisPanel" aria-label="Analysis">
     <div class="micro">03 · Deep analysis</div>
@@ -415,56 +440,34 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
     </div>
   </section>
 
-  <!-- EXPORT -->
-  
-<div id="dawZone">
+  </details>
+<div id="masterZone">
+  <details class="adv card" id="advDaw"><summary>Advanced — manual mastering chain · phase/enhancer · pink ruler<small>Manual controls, editable but not required — automatic MIX + MASTER defaults are optimal; AUTO card below stays visible</small></summary>
 
   
 
   <section class="card">
     <div class="row">
-      <h2>DAW engine — transport · mixer · lead · plugin lab</h2>
+      <h2>Manual mastering chain — live preview engine</h2>
       <span class="spacer"></span>
       
       
     </div>
-    <p class="sub">Honest DAW engine inside the one workstation: every control does what its label says, every number on this page is
-    measured in your browser, and approximations are labelled as approximations. Audio never leaves
-    your device. The native QLEEBO VST3 plugin is the reference; this page is the live test surface.</p>
+    <p class="sub">Optional manual mastering controls for the live preview chain. The automatic path needs none of this: upload, press 1 PERFECT or 2 AUTO OPTIMAL — MIX is balanced and verified first, MASTER loudness/true-peak second. Every control here is real and measured; approximations are labelled. Audio never leaves your device.</p>
     <div class="row" style="margin-top:12px">
       <button id="startBtn" class="primary">▶ Start Audio</button>
       <button id="toneBtn" disabled>Test tone 440 Hz</button>
       <span class="pill" id="enginePill">audio: <b>not started</b></span>
       <span class="pill" id="srPill">sample rate: <b>—</b></span>
-      <span class="pill" id="transportPill">enhancer control transport: <b>detecting…</b></span>
-      <span class="pill" id="latencyPill">latency: <b>declared lead 0 + enhancer 0 samples</b>; browser base/output: — (start audio); quantum 128 frames is a deadline, not latency</span>
+      <span class="pill" id="transportPill">enhancer control link: <b>detecting…</b></span>
+      <span class="pill" id="latencyPill">latency: <b>declared chain 0 + enhancer 0 samples</b>; browser base/output: — (start audio); quantum 128 frames is a deadline, not latency</span>
     </div>
   </section>
 
-  <section class="card">
-    <h2>Transport</h2>
-    <p class="sub">Demo loop generated live (kick, hat, bass, chords + your lead pattern), scheduled
-    sample-accurately on the audio clock with a lookahead scheduler (25 ms timer, 120 ms horizon) —
-    notes are placed at exact audio times, not triggered by the timer.</p>
-    <div class="row" style="margin-top:10px">
-      <button id="playBtn" class="primary" disabled>▶ Play loop</button>
-      <button id="stopBtn" disabled>■ Stop</button>
-      <label style="font-size:14px">BPM
-        <input type="number" id="bpm" min="60" max="200" step="1" value="124">
-      </label>
-      <button id="metroBtn" aria-pressed="false">Metronome: off</button>
-      <span class="spacer"></span>
-      <span class="bigread" id="barBeat">– . –</span>
-    </div>
-    <p class="note">Bar . beat read from the audio clock. Metronome clicks route straight to the output,
-    post-master, so bypass and master volume do not affect them.</p>
-  </section>
 
   <section class="card">
-    <h2>Mixer — 4 channels</h2>
-    <p class="sub">Real per-channel peak meters (AnalyserNode, time-domain peak). Pan is a StereoPanner.
-    Solo/mute logic is applied to the actual channel gain.</p>
-    <div class="mixer" id="mixer" style="margin-top:12px"></div>
+    <h2>Output meters — master bus</h2>
+    <p class="sub">Real master-bus peak / correlation / peak-hold meters (AnalyserNode, time-domain peak), tapped post-A/B-switch at the output bus so bypass shows bypass.</p>
     <div class="readouts">
       <span class="pill">Master L peak <b id="mPeakL">— dBFS</b></span>
       <span class="pill">Master R peak <b id="mPeakR">— dBFS</b></span>
@@ -472,36 +475,19 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
       <span class="pill">Output peak hold <b id="mHold">— dBFS</b></span>
       <button class="small" id="holdReset">Reset peak hold</button>
     </div>
-    <p class="note">Correlation is the uncentred L/R snapshot coefficient (−1…+1; per-band centred values in Phase toolkit);
-    master peaks/correlation/peak-hold are tapped post-A/B-switch at the output bus (so bypass
-    shows bypass; metronome routes direct to destination and is excluded) — sample peak, not true peak.</p>
+    <p class="note">Correlation is the uncentred L/R snapshot coefficient (−1…+1; per-band centred values in Phase toolkit); sample peak, not true peak.</p>
   </section>
 
-  <section class="card">
-    <h2>Lead — piano + 16-step sequencer</h2>
-    <p class="sub" id="leadEngineNote">Lead voice: PolyBLEP sawtooth in an AudioWorklet (band-limited
-    discontinuity correction, preallocated 32-voice pool, quietest-voice steal, declared latency 0 samples). If the worklet cannot load, the page falls back to a native sawtooth
-    oscillator and says so here — it will not pretend otherwise.</p>
-    <div class="piano" id="piano" style="margin:12px 0"></div>
-    <div class="seq" id="seq"></div>
-    <div class="row" style="margin-top:10px">
-      <button class="small" id="seqClear">Clear pattern</button>
-      <button class="small" id="seqDefault">Restore demo pattern</button>
-      <span class="note">Tap a cell to place the lead note for that 16th step; tap again to remove it.
-      One note per step. The white outline is the playhead.</span>
-    </div>
-  </section>
 
   <section class="card">
-    <h2>Plugin Lab — master chain</h2>
-    <p class="sub">Chain order (complete, as wired): channels → mix bus → input trim →
+    <h2>Manual master chain</h2>
+    <p class="sub">Chain order (complete, as wired): source → mix bus → input trim →
     mono-maker (mid/side side high-pass) → stereo width (M/S side gain) → phase rotator
     (bypass or 4× 1st-order allpass wet, never blended) → mud/presence/air EQ → glue compressor →
     membrane+magnet enhancer (worklet, or labelled bypass) → oversampled tanh saturation
     (unity pre-gain → 4× WaveShaper → makeup post-gain) → limiter compressor → 0.5 pre-scale →
     ceiling-clip WaveShaper (4×) → polarity (±1) → master volume → chain gain → output bus →
-    destination. A/B bypass is a separate mix-bus → bypass-gain → output-bus path; the metronome
-    routes direct to destination, outside this chain and its meters.
+    destination. A/B bypass is a separate mix-bus → bypass-gain → output-bus path.
     All stages are real Web Audio nodes; readouts are measured.</p>
     <div class="lab" style="margin-top:12px">
       <div class="ctl">
@@ -569,7 +555,7 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
       <div class="ctl">
         <label>A/B bypass <output id="o-ab">processed</output></label>
         <button id="abBtn" style="width:100%;margin-top:6px" disabled>Hear bypass (RMS-matched)</button>
-        <p id="dawAbNote">Match gain is computed from measured pre/post RMS at the moment you switch,
+        <p id="chainAbNote">Match gain is computed from measured pre/post RMS at the moment you switch,
         so louder does not win by default.</p>
       </div>
     </div>
@@ -624,7 +610,7 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
         <p>Seeded pink skeleton (seed 1337) through the modal bank. With silence in and
         amount &gt; 0 you hear the labelled skeleton only.</p>
         <button id="pinkBtn" class="small">Play seeded pink ruler (−20 dBFS, 4 s)</button>
-        <button id="ksBtn" class="small">Karplus-Strong tone 220 Hz</button></div>
+</div>
       <div class="ctl"><label>Tape hysteresis amount <output id="o-jaAmt">0</output></label>
         <input type="range" id="p-jaAmt" min="0" max="2" step="0.05" value="0">
         <label>Bias (linearity proxy) <output id="o-jaBias">0</output></label>
@@ -652,21 +638,23 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
     </div>
   </section>
 
+  </details>
   <section class="card">
-    <h2 id="autoPanel">AUTO — fully dynamic automatic mixing + mastering</h2>
+    <h2 id="autoPanel">AUTO — MIX first, then MASTER</h2>
+    <p class="note" style="font-weight:700">① MIX stage [0]–[6]: analyse balance → automatic mix balance/EQ/dynamics/stereo/sidechain → verify balanced. ② MASTER stage [7]: loudness + true-peak only after the balance gate passes — unbalanced = MASTER BLOCKED, named reason, no loudness push, no output kept.</p>
     <div id="scJumpBox" style="border:2px solid var(--cyan,#3ee6ff);border-radius:14px;padding:12px 16px;margin:10px 0;background:linear-gradient(90deg,rgba(14,126,168,.30),rgba(106,79,208,.30))">
       <b style="font-size:18px">🎛 SIDECHAIN DYNAMIC EQ — 4 bands, in this AUTO card</b>
       <p class="note" style="margin:6px 0">Per-band source (off / internal / external stem), threshold, ratio, attack, release, range, editable freq + Q, solo / SC-listen, measured duck meters. No stem handy? The <b>demo kick key</b> (generated, honestly labelled — not your stem) drives the external bands so you can hear/measure ducking immediately.</p>
       <a class="btn" href="#scDynPanel" style="text-decoration:none;font-weight:700">⬇ Jump to the sidechain dynamic EQ panel</a>
     </div>
-    <p class="note" id="hierarchyStrip"><b>Non-Negotiable Signal Priority Hierarchy</b> (causal order, move log is stage-prefixed):
+    <details class="adv"><summary>Signal hierarchy [0]→[7] — full law</summary><p class="note" id="hierarchyStrip"><b>Non-Negotiable Signal Priority Hierarchy</b> (causal order, move log is stage-prefixed):
     [0] gain/DC → [1] spectral repair/masking → [2] phase/stereo, mono bass &lt;120 Hz →
     [3] subtractive EQ → [4] saturation anti-IMD → [5] dynamics anti-pumping →
     [6] M/S width + send reverb → [7] glue + true-peak ≤ −1.0 dBTP.
     Offline DAG + psychoacoustic firewall proposes; realtime causal chain renders; every module
-    answers presence/efficacy/leak. Pink skeleton = corridor, never exact target.</p>
-    <p class="sub"><b>One upload:</b> AUTO runs on <b>your uploaded track</b> above (loudest 8 s excerpt, single stem — no stem separation claimed); until you upload it runs on fixed generated synthetic demo stems, labelled as such. Its result is
-    <b>not applied</b> to the mixer or master-chain parameters. The result audio itself is kept:
+    answers presence/efficacy/leak. Pink skeleton = corridor, never exact target.</p></details>
+    <details class="adv"><summary>How AUTO runs — candidates, objective, honest limits</summary><p class="sub"><b>One upload:</b> AUTO runs on <b>your uploaded track</b> above (loudest 8 s excerpt, single stem — no stem separation claimed); until you upload it runs on fixed generated synthetic demo stems, labelled as such. Its result is
+    <b>not applied</b> to the manual master-chain parameters. The result audio itself is kept:
     audition it direct at the output bus (post-chain, exactly as exported, meters show it) or
     export it as a 24-bit WAV of that result. Best of 8 seeded candidates under declared objective (offline render, chunked async with progress + cancel (seconds-scale total); a realtime controller exists in qleebo-dsp.js but is not wired on this page) — not a taste guarantee.
     Analyse (LUFS/true-peak/pink/correlation/crest/sibilance; masking in stem ducking) → auto-mix stems
@@ -676,7 +664,7 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
     so never worse by the declared objective. Move log shows delta + reason per move and
     evidence where the engine provides it (missing evidence is labelled; a null margin
     reads “margin not measured”, never invented).
-    Tier 0 ceiling enforced + objective penalty; aesthetic never trades against ceiling. Strength 0 = raw stem sum / bit-identical master bypass in the offline engine maths (the audition/WAV of that result is still a resampled playback / dithered 24-bit file, not bit-identical audio).</p>
+    Tier 0 ceiling enforced + objective penalty; aesthetic never trades against ceiling. Strength 0 = raw stem sum / bit-identical master bypass in the offline engine maths (the audition/WAV of that result is still a resampled playback / dithered 24-bit file, not bit-identical audio).</p></details>
     <div class="lab" style="margin-top:12px">
       <div class="ctl"><label>Target preset</label>
         <select id="autoPreset" style="width:100%">
@@ -685,6 +673,7 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
           <option value="podcast">Podcast −16 LUFS / −1 dBTP</option>
           <option value="broadcast">Broadcast −23 LUFS / −1 dBTP</option>
         </select>
+        <label>Sidechain BPM (dynamics/sidechain timing) <input type="number" id="bpm" min="60" max="200" step="1" value="124" style="width:76px"></label>
         <label>Strength <output id="o-autoStrength">100%</output></label>
         <input type="range" id="autoStrength" min="0" max="100" step="1" value="100"></div>
       <div class="ctl"><label>Macro intent (under-hood view in move log)</label>
@@ -697,7 +686,11 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
         <label>Space <output id="o-mSpace">20%</output></label>
         <input type="range" id="mSpace" min="0" max="100" value="20"></div>
       <div class="ctl"><label>Run AUTO on your uploaded track (loudest 8 s excerpt) — synthetic demo stems until you upload</label>
-        <button id="autoOptimalBtn" class="primary" style="width:100%;font-size:18px;padding:14px">⭐ AUTO OPTIMAL — one button, hierarchy [0]→[7]</button>
+        <details class="adv"><summary>Advanced automatic engine buttons<small>Hero buttons 1–2 run PERFECT / AUTO OPTIMAL; AUTO MIX + MASTER and ORCHESTRATE live here — progress + cancel stay visible below</small></summary>
+        <button id="autoOptimalBtn" class="primary" style="width:100%;font-size:18px;padding:14px">⭐ AUTO OPTIMAL — one button: MIX [0]–[6] verified balanced, then MASTER [7]</button>
+        <button id="autoBtn" class="primary" style="width:100%">▶ AUTO MIX + MASTER</button>
+        <button id="autoOrchBtn" class="primary" style="width:100%">▶ AUTO ORCHESTRATE — dynamic EQ + sidechain + comp + space</button>
+        </details>
         <p class="note"><b>Default optimal</b> = page defaults: Streaming −14 LUFS / −1 dBTP, strength 100%, Warmth 40 / Air 30 / Punch 30 / Space 20, spectral repair on, noise-add off, removal compensation on (toggles below). Strict order: [0] trim/DC → [1] repair → [2] phase/stereo/mono bass → [3] corrective EQ + reference + removal compensation → [4] saturation → [5] dynamics/sidechain (external stem/demo key if loaded, else internal-derived, labelled) → [6] width/reverb → [7] glue + loudness + true-peak ceiling last (TPDF dither at 24-bit export). Each stage is measured before/after; tier-invariant violation = that stage reverted bit-identical and later moves blocked by the same floors. Final must beat-or-match the [0]+loudness+ceiling identity baseline, else baseline wins. Loudest 8 s excerpt of your upload (synthetic demo until you upload), chunked progress + cancel, result feeds the same audition/export below.</p>
         <div class="progwrap" id="autoOptimalProgWrap"><div class="progbar"><i id="autoOptimalProgBar"></i></div>
         <p class="note" id="autoOptimalProgText" role="status">AUTO OPTIMAL idle.</p>
@@ -708,7 +701,6 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
         </div>
         <p class="note" id="autoOptimalRead" role="status">No AUTO OPTIMAL run yet — A/B loudness match is measured after a run (attenuate-louder-only, no clip invention).</p>
         <hr>
-        <button id="autoBtn" class="primary" style="width:100%">▶ AUTO MIX + MASTER</button>
         <div class="progwrap" id="autoProgWrap"><div class="progbar"><i id="autoProgBar"></i></div>
         <p class="note" id="autoProgText" role="status">AUTO idle.</p>
         <button id="autoCancelBtn" class="small" disabled>Cancel AUTO</button></div>
@@ -737,7 +729,6 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
         <div id="autoMoves" style="font-size:12px;white-space:pre-wrap"></div>
         <hr>
         <p class="note"><b>NEW unified AUTO orchestration</b> (clean-room, generic names): assistant proposals from measured analysis → arbitrated 10-step BPM sidechain + dynamic EQ / dynamic sidechain EQ (shared 9 dB duck budget, no double-duck) → dual-release mastering compressor → modulated FDN space → loudness → ceiling last. Chunked async with progress + cancel (every stage sliced, page stays responsive), every decision in the move log, errors to Error Log. Runs on your uploaded track (loudest 30 s excerpt) or the synthetic demo until you upload; same audition/export as above. Approximations labelled in move log (one-pole sub split; compressor has no internal ceiling, ceiling stage owns limiting).</p>
-        <button id="autoOrchBtn" class="primary" style="width:100%">▶ AUTO ORCHESTRATE — dynamic EQ + sidechain + comp + space</button>
         <button id="autoOrchCancel" class="small" disabled>Cancel orchestration</button>
         <div class="progwrap" id="autoOrchProgWrap"><div class="progbar"><i id="autoOrchProgBar"></i></div></div>
         <p id="autoOrchStatus" class="note">Orchestration not run yet.</p>
@@ -851,6 +842,7 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
     </div>
   </section>
 
+  <details class="adv card" id="advLab"><summary>Advanced — Verify · error protocol · build log<small>Measured tests and logs; QA gate above still blocks certified claims until run</small></summary>
   <section class="card">
     <h2>Verify — measured, not hardcoded</h2>
     <p class="sub">Each test runs for real in this browser and reports its measured number.
@@ -900,6 +892,7 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
   
   
 
+  </details>
 </div>
 <section class="card" id="exportPanel" aria-label="Export">
     <div class="micro">07 · Export</div>
@@ -915,6 +908,7 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
     <div class="status" id="exportStatus"></div>
   </section>
 
+  <details class="adv card" id="advAbout"><summary>About — native plugin progress · honest reds<small>Status and limits, stated plainly</small></summary>
   <!-- PROGRESS -->
   <section class="card" aria-label="Build progress">
     <div class="micro">08 · Build progress</div>
@@ -999,6 +993,7 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
   <footer>QLEEBO OZONE clean-room rebuild · structure first, learning second, measurement always ·
   audio is processed locally in this tab and never uploaded · deterministic seeded renders, AI-off = classic DSP.</footer>
 
+  </details>
 <section class="card" id="errorLogPanel" aria-label="Error and correction log">
     <div class="micro">Error / correction log · stored only in this browser · no audio content logged</div>
     <h2>Error Log <span class="pill" id="errCount">0 entries</span></h2>
@@ -1012,14 +1007,9 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
     </div>
     <pre id="errList" style="white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto;font-size:12px;opacity:.9">No errors logged.</pre>
   </section>
-<div id="shellBar" aria-label="Sticky transport and meter bridge">
-  <button class="playbtn" id="shellPlay" type="button" aria-label="Play or pause selected route">▶</button>
-  <label class="small mut">Route
-    <select id="shellRoute" aria-label="Transport route">
-      <option value="source" selected>Source track</option>
-      <option value="daw">DAW loop</option>
-    </select></label>
-  <span class="time grow" id="shellTime">0:00.0 / 0:00.0 · Source track transport</span>
+<div id="shellBar" aria-label="Sticky playback and meter bridge">
+  <button class="playbtn" id="shellPlay" type="button" aria-label="Play or pause source track">▶</button>
+  <span class="time grow" id="shellTime">0:00.0 / 0:00.0 · Source track</span>
   <div class="shellmeters" aria-label="Meter bridge (mirrors source peak meters)">
     <div><span class="micro">Peak L</span><div class="meterbar"><div class="meterfill" id="shellMeterL"></div></div></div>
     <div><span class="micro">Peak R</span><div class="meterbar"><div class="meterfill" id="shellMeterR"></div></div></div>
@@ -1066,6 +1056,32 @@ window.qleeboReleaseRunLock=function(owner){
   window.__qleeboRunLock=null;
   RUN_LOCK_IDS.forEach(function(id){var b=document.getElementById(id);if(b)b.disabled=false;});
   return true;
+};
+/* MIX first, MASTER second (Manager 2026-12-17): automatic mix
+   balance/EQ/dynamics/stereo/sidechain [0]-[6] must verify balanced
+   before MASTER loudness/true-peak [7]. Fail-closed: unmeasured or
+   unbalanced mix blocks master with named reasons, no loudness push,
+   no output kept. Thresholds stated, measured metrics only. */
+window.QLEEBO_MIX_FIRST = {
+  thresholds:{corrMin:0,monoLossMinDb:-3.5,crestMinDb:4,sibilanceMax:0.2,dcMaxDb:-50,harshMaxDb:8},
+  assess:function(m){
+    if(!m) return {balanced:false,reasons:["no measured MIX stage (fail-closed)"]};
+    var T=this.thresholds,r=[];
+    var corr=(m.correlation!=null?m.correlation:m.corr);
+    if(corr==null||!isFinite(corr)) r.push("correlation unmeasured (fail-closed)");
+    else if(corr<T.corrMin) r.push("correlation "+corr.toFixed(2)+" < "+T.corrMin+" (antiphase/narrow stereo)");
+    if(m.monoLossDb==null||!isFinite(m.monoLossDb)) r.push("mono loss unmeasured (fail-closed)");
+    else if(m.monoLossDb<T.monoLossMinDb) r.push("mono loss "+m.monoLossDb.toFixed(1)+" dB < "+T.monoLossMinDb+" dB");
+    if(m.crestDb!=null&&isFinite(m.crestDb)&&m.crestDb<T.crestMinDb) r.push("crest "+m.crestDb.toFixed(1)+" dB < "+T.crestMinDb+" dB (crushed dynamics)");
+    if(m.sibilanceRatio!=null&&isFinite(m.sibilanceRatio)&&m.sibilanceRatio>T.sibilanceMax) r.push("sibilance ratio "+m.sibilanceRatio.toFixed(2)+" > "+T.sibilanceMax+" (harsh highs)");
+    if(m.dcDb!=null&&isFinite(m.dcDb)&&m.dcDb>T.dcMaxDb) r.push("DC "+m.dcDb.toFixed(1)+" dB > "+T.dcMaxDb+" dB");
+    if(m.harshDb!=null&&isFinite(m.harshDb)&&m.harshDb>T.harshMaxDb) r.push("harshness +"+m.harshDb.toFixed(1)+" dB > +"+T.harshMaxDb+" dB");
+    return {balanced:r.length===0,reasons:r};
+  },
+  fromStages:function(stages){
+    var s=(stages||[]).filter(function(x){return x.order===6;})[0];
+    return this.assess(s&&s.after);
+  }
 };
 $("topPerfectBtn").addEventListener("click",function(){$("perfectBtn").click();});
 $("topAutoOptimalBtn").addEventListener("click",function(){$("autoOptimalBtn").click();});
@@ -2330,7 +2346,8 @@ async function perfectMasterLocked(){
   // winner misses target by >0.3 LU, adjust trim by the measured error
   // (bounded ±3 dB, trim range respected), re-render+re-measure once, and
   // keep it only if loudness error shrinks and TP stays within ceiling.
-  if(best.a.lufs!=null&&Math.abs(best.a.lufs-target)>0.3){
+  const mixGatePre=window.QLEEBO_MIX_FIRST.assess(best.a);
+  if(mixGatePre.balanced&&best.a.lufs!=null&&Math.abs(best.a.lufs-target)>0.3){
     const corrP={...best.p,trim:clamp(best.p.trim+clamp(target-best.a.lufs,-3,3),-12,12)};
     setStatus("perfectStatus",`Loudness correction pass: winner ${fmt(best.a.lufs,1)} LUFS vs target ${target}, trim ${sgn(best.p.trim,1)} -> ${sgn(corrP.trim,1)} dB, re-rendering…`);
     await new Promise(r=>setTimeout(r,10));
@@ -2365,7 +2382,13 @@ async function perfectMasterLocked(){
   // Winner-only makeup translation: operating-point trim -> source trim
   // (exact level equivalence through the chain; clamp declared in log).
   best={...best,p:{...best.p,trim:clamp(best.p.trim+hrStage0.deltaDb,-12,12)}};
-  if(judge.winner){
+  const mixGate=window.QLEEBO_MIX_FIRST.assess(best.a);
+  const masterBlocked=!!(judge.winner&&!mixGate.balanced);
+  const gateEl=$("mixGateRead");
+  if(gateEl)gateEl.textContent=masterBlocked?
+    "Balance gate FAIL — MASTER BLOCKED: "+mixGate.reasons.join("; ")+". No loudness push, settings unchanged.":
+    "Balance gate "+(judge.winner?"PASS — MIX balanced, MASTER loudness/true-peak applied.":"— no winner, identity kept, nothing applied.");
+  if(judge.winner&&!masterBlocked){
     // apply winner (keep master monitor level)
     const keepMaster=params.master;
     Object.assign(params,best.p); params.master=keepMaster;
@@ -2375,7 +2398,7 @@ async function perfectMasterLocked(){
     headroomStage0:{deltaDb:+hrStage0.deltaDb.toFixed(2),targetDb:hrStage0.targetDb,
       peakDb:hrStage0.peakDb==null?null:+hrStage0.peakDb.toFixed(2),
       basis:"analysis truePeakDb web estimate, down-only; candidates at -6 operating point, winner trim translated back, ceiling last"},
-    chosenIndex:judge.winner?best.i:null,chosenLabel:judge.winner?best.p.label:"no winner (identity)",judge:judge,score:+best.score.toFixed(4),
+    mixGate:{balanced:mixGate.balanced,reasons:mixGate.reasons,masterBlocked:masterBlocked},chosenIndex:(judge.winner&&!masterBlocked)?best.i:null,chosenLabel:judge.winner?best.p.label:"no winner (identity)",judge:judge,score:+best.score.toFixed(4),
     scoreParts:Object.fromEntries(Object.entries(best.parts).map(([k,v])=>[k,+v.toFixed(4)])),
     params:Object.fromEntries(PARAM_DEFS.map(d=>[d.k,+params[d.k].toFixed(3)])),
     measured:{lufsApprox:best.a.lufs==null?null:+best.a.lufs.toFixed(2),
@@ -2395,7 +2418,9 @@ async function perfectMasterLocked(){
     <td data-k="True peak*">${fmt(r.a.truePeakDb,2)}</td><td data-k="Crest">${fmt(r.a.crestDb,1)}</td>
     <td data-k="Mono loss">${sgn(r.a.monoLossDb,1)}</td><td data-k="Harsh">${sgn(r.a.harshDb,1)}</td>
     <td data-k="Trim/Comp/Sat">${sgn(r.p.trim,1)} / ${fmt(r.p.compThr,0)}dB ${fmt(r.p.compRatio,1)}:1 / ${Math.round(r.p.sat)}%</td></tr>`).join("");
-  setStatus("perfectStatus", judge.winner ?
+  setStatus("perfectStatus", masterBlocked ?
+    `MASTER BLOCKED — MIX stage unbalanced (${mixGate.reasons.join("; ")}). No loudness push, winner NOT applied, current settings unchanged. Fix the mix balance (stereo/mono/dynamics) and re-run PERFECT MIX + MASTER.`
+    : judge.winner ?
     `★ Candidate ${best.i} (${best.p.label}) wins · score ${fmt(best.score,2)} · ${fmt(best.a.lufs,1)} LUFS* (target ${target}) · TP ${fmt(best.a.truePeakDb,2)} dBTP* · crest ${fmt(best.a.crestDb,1)} dB · mono ${sgn(best.a.monoLossDb,1)} dB · Stage-0 headroom ${sgn(hrStage0.deltaDb,2)} dB down-only to -6 dB peak-estimate operating point (winner trim translated back, ceiling last). Best on excerpt under stated objective; settings applied — override anything below. Rendering full track for A/B match…`
     : `No winner — identity: no candidate improved on candidate 0 (current settings) by > ${judge.epsilon} with guards passing, so current settings are unchanged and nothing was applied. See candidate checklist for per-candidate reasons. Rendering full track for A/B match…`);
   await renderFullCompare();
@@ -2633,7 +2658,7 @@ window.QLEEBO_UNIFIED={
 })();
 </script>
 <script>
-/* DAW engine (transport/mixer/sequencer/plugin lab/AUTO/verify), IIFE-scoped. */
+/* Manual mastering chain + AUTO MIX/MASTER + verify, IIFE-scoped. QLEEBO is MIX+MASTER only. */
 (function(){
 
 "use strict";
@@ -2665,7 +2690,7 @@ $("logExport").onclick = () => {
   const blob = new Blob([JSON.stringify({ exported: new Date().toISOString(), entries: logEntries }, null, 2)],
     { type: "application/json" });
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob); a.download = "qleebo-daw-log.json"; a.click();
+  a.href = URL.createObjectURL(blob); a.download = "qleebo-log.json"; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   logEvent("log", "exported " + logEntries.length + " entries as JSON");
 };
@@ -2681,106 +2706,10 @@ const P = { trim:0, mono:120, mud:0, pres:0, air:0, glue:-14, drive:0, ceil:-1, 
 const ENH = { memF:110, memAmt:0, memT60:0.6, memStrike:0.7, pinkAmt:0, jaAmt:0, jaBias:0, jaAsym:0 };
 let clipOn = true, polarity = 1, rotatorOn = false, tierState = { tier4Allowed:true, failures:[] };
 let enhWorklet = null, morphA = null, morphB = null;
-const CHANNELS = [
-  { id:"kick",   name:"Kick (+ hat)", vol:-3,  pan:0 },
-  { id:"bass",   name:"Bass",         vol:-6,  pan:0 },
-  { id:"chords", name:"Chords",       vol:-11, pan:-0.15 },
-  { id:"lead",   name:"Lead",         vol:-9,  pan:0.15 }
-];
-CHANNELS.forEach(c => { c.mute = false; c.solo = false; });
-let ctx = null, nodes = {}, chanNodes = {}, leadWorklet = null, leadEngine = "none";
-let playing = false, metroOn = false, bypassed = false, peakHold = 0;
+let ctx = null, nodes = {};
+let bypassed = false, peakHold = 0;
 
-/* ---------- mixer UI ---------- */
-const mixerEl = $("mixer");
-CHANNELS.forEach(c => {
-  const d = document.createElement("div"); d.className = "chan";
-  d.innerHTML =
-    "<h3>" + c.name + "</h3>" +
-    '<label>Volume <output id="vol-' + c.id + '">' + c.vol.toFixed(1) + ' dB</output></label>' +
-    '<input type="range" id="v-' + c.id + '" min="-36" max="6" step="0.5" value="' + c.vol + '" aria-label="' + c.name + ' volume">' +
-    '<label>Pan <output id="pan-' + c.id + '">' + c.pan.toFixed(2) + '</output></label>' +
-    '<input type="range" id="pn-' + c.id + '" min="-1" max="1" step="0.01" value="' + c.pan + '" aria-label="' + c.name + ' pan">' +
-    '<div class="meter"><i id="meter-' + c.id + '"></i></div>' +
-    '<div class="peakdb" id="peak-' + c.id + '">peak —</div>' +
-    '<div class="msrow"><button id="mute-' + c.id + '">Mute</button>' +
-    '<button id="solo-' + c.id + '">Solo</button></div>';
-  mixerEl.appendChild(d);
-  $("v-" + c.id).addEventListener("input", e => {
-    c.vol = parseFloat(e.target.value);
-    $("vol-" + c.id).textContent = c.vol.toFixed(1) + " dB"; applyChannelGains();
-  });
-  $("pn-" + c.id).addEventListener("input", e => {
-    c.pan = parseFloat(e.target.value);
-    $("pan-" + c.id).textContent = c.pan.toFixed(2);
-    if (chanNodes[c.id]) chanNodes[c.id].panner.pan.setTargetAtTime(c.pan, ctx.currentTime, 0.02); // tau>=11ms slew
-  });
-  $("mute-" + c.id).onclick = () => {
-    c.mute = !c.mute; $("mute-" + c.id).className = c.mute ? "mute-on" : ""; applyChannelGains();
-    logEvent("mixer", c.name + (c.mute ? " muted" : " unmuted"));
-  };
-  $("solo-" + c.id).onclick = () => {
-    c.solo = !c.solo; $("solo-" + c.id).className = c.solo ? "solo-on" : ""; applyChannelGains();
-    logEvent("mixer", c.name + (c.solo ? " soloed" : " solo off"));
-  };
-});
-function applyChannelGains() {
-  if (!ctx) return;
-  const anySolo = CHANNELS.some(c => c.solo);
-  CHANNELS.forEach(c => {
-    const audible = !c.mute && (!anySolo || c.solo);
-    chanNodes[c.id].gain.gain.setTargetAtTime(audible ? db2lin(c.vol) : 0, ctx.currentTime, 0.02); // mute/solo/volume slew tau>=11ms
-  });
-}
-
-/* ---------- piano ---------- */
-const NOTE_NAMES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
-const midiFreq = m => 440 * Math.pow(2, (m - 69) / 12);
-const pianoEl = $("piano");
-for (let m = 60; m <= 76; m++) {
-  const name = NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1);
-  const b = document.createElement("button");
-  b.className = "key" + (name.includes("#") ? " black" : "");
-  b.textContent = name; b.setAttribute("aria-label", "Play " + name);
-  const f = midiFreq(m);
-  b.addEventListener("pointerdown", e => { e.preventDefault(); b.classList.add("held"); if (typeof startDrawLoop === "function") startDrawLoop(); leadNoteOn(f, null, 0.8); });
-  const off = () => { b.classList.remove("held"); leadNoteOff(f); };
-  b.addEventListener("pointerup", off); b.addEventListener("pointerleave", off); b.addEventListener("pointercancel", off);
-  pianoEl.appendChild(b);
-}
-
-/* ---------- sequencer ---------- */
-const SEQ_ROWS = [ // A minor-ish, top = highest
-  { name:"A4", midi:69 }, { name:"G4", midi:67 }, { name:"E4", midi:64 }, { name:"D4", midi:62 },
-  { name:"C4", midi:60 }, { name:"A3", midi:57 }, { name:"G3", midi:55 }, { name:"E3", midi:52 }
-];
-const DEMO_PATTERN = { 0:5, 2:4, 4:2, 6:3, 8:1, 10:2, 12:0, 14:2 }; // step -> row
-let pattern = Object.assign({}, DEMO_PATTERN);
-const seqEl = $("seq"), seqCells = [];
-SEQ_ROWS.forEach((row, r) => {
-  const lab = document.createElement("div"); lab.className = "rlab"; lab.textContent = row.name;
-  seqEl.appendChild(lab); seqCells.push([]);
-  for (let s = 0; s < 16; s++) {
-    const cell = document.createElement("button");
-    cell.className = "cell" + (s % 4 === 0 ? " beat" : "");
-    cell.setAttribute("aria-label", row.name + " step " + (s + 1));
-    cell.onclick = () => {
-      if (pattern[s] === r) delete pattern[s]; else pattern[s] = r;
-      paintSeq();
-    };
-    seqEl.appendChild(cell); seqCells[r].push(cell);
-  }
-});
-function paintSeq() {
-  SEQ_ROWS.forEach((row, r) => {
-    for (let s = 0; s < 16; s++) seqCells[r][s].classList.toggle("on", pattern[s] === r);
-  });
-}
-paintSeq();
-$("seqClear").onclick = () => { pattern = {}; paintSeq(); logEvent("seq", "pattern cleared"); };
-$("seqDefault").onclick = () => { pattern = Object.assign({}, DEMO_PATTERN); paintSeq(); logEvent("seq", "demo pattern restored"); };
-
-/* ---------- AudioWorklet source: PolyBLEP lead + membrane/magnet enhancer ----------
+/* ---------- AudioWorklet source: membrane/magnet enhancer (shared module also registers the tested PolyBLEP oscillator processor; no lead node/UI is created) ----------
    Single self-contained source (both processors + SPSC ring), extracted and
    simulation-tested by website/tests/worklet-sim.test.mjs between the markers.
    HARD rules: zero allocation / locks / I/O / logging in process(); bounded
@@ -3417,24 +3346,14 @@ async function startAudio() {
   nodes.master.connect(nodes.postSplit); nodes.postSplit.connect(nodes.anL, 0); nodes.postSplit.connect(nodes.anR, 1);
   nodes.master.connect(nodes.chainGain); nodes.chainGain.connect(nodes.outBus);
   nodes.mixBus.connect(nodes.bypassGain); nodes.bypassGain.connect(nodes.outBus);
-  // channels
-  CHANNELS.forEach(ch => {
-    const input = c.createGain(), gain = c.createGain(), panner = c.createStereoPanner(), an = c.createAnalyser();
-    an.fftSize = 1024; panner.pan.value = ch.pan;
-    input.connect(gain); gain.connect(panner); panner.connect(an); an.connect(nodes.mixBus);
-    chanNodes[ch.id] = { input, gain, panner, analyser: an };
-  });
-  applyChannelGains(); applyParams();
-  // Enable the UI first; the lead worklet loads after and must never block the page.
-  leadEngine = "fallback";
+  // Enable the UI first; the enhancer worklet loads after and must never block the page.
   updateEnginePill(); // pill/button read ctx.state, updated again on every statechange
-  ["toneBtn","playBtn","stopBtn","abBtn","faultBtn"].forEach(id => $(id).disabled = false);
+  ["toneBtn","abBtn","faultBtn"].forEach(id => $(id).disabled = false);
   logEvent("audio", "started at " + c.sampleRate + " Hz");
   startDrawLoop();
   updateLatencyPill();
-  // One self-contained worklet module registers both processors (PolyBLEP
-  // lead + enhancer). Node construction is tried separately so one failure
-  // does not mask the other; every fallback is labelled in the UI.
+  // One self-contained worklet module (enhancer; shared tested source).
+  // Failure is labelled in the UI and the enhancer stays bypassed.
   let workletLoaded = false, workletErr = null;
   try {
     const blob = new Blob([WORKLET_SRC], { type: "application/javascript" });
@@ -3445,26 +3364,6 @@ async function startAudio() {
     workletLoaded = true;
   } catch (err) { workletErr = err; }
   if (workletLoaded) {
-    try {
-      leadWorklet = new AudioWorkletNode(c, "qleebo-polyblep-saw", { numberOfOutputs: 1, outputChannelCount: [2] });
-      leadWorklet.connect(chanNodes.lead.input);
-      leadWorklet.onprocessorerror = function () {
-        leadEngine = "fallback"; leadWorklet = null;
-        $("leadEngineNote").textContent = "Lead voice: PolyBLEP processor errored after load, " +
-          "so the lead is now a native sawtooth oscillator — NOT PolyBLEP, labelled here. Key release still releases the note (gain envelope).";
-        logEvent("audio", "lead processor error; native sawtooth fallback, labelled in UI");
-      };
-      leadEngine = "polyblep";
-      $("leadEngineNote").textContent = "Lead voice: PolyBLEP sawtooth running in an AudioWorklet " +
-        "(band-limited discontinuity correction, preallocated 32-voice pool with quietest-voice " +
-        "steal, declared latency 0 samples). Tap keys or edit the sequencer.";
-      logEvent("audio", "PolyBLEP AudioWorklet lead loaded (32-voice pool)");
-    } catch (err) {
-      leadEngine = "fallback";
-      $("leadEngineNote").textContent = "Lead voice: PolyBLEP node failed to construct (" + err.message +
-        "), so the lead is a native sawtooth oscillator — NOT PolyBLEP, labelled here. Key release still releases the note (gain envelope).";
-      logEvent("audio", "lead node failed (" + err.message + "); native sawtooth fallback, labelled in UI");
-    }
     try {
       if (sabAvailable() && QWK) enhRing = QWK.SpscRing.create(64);
       const pink = Float32Array.from(Q.pinkNoise(c.sampleRate * 2, 1337, c.sampleRate));
@@ -3497,17 +3396,12 @@ async function startAudio() {
       logEvent("audio", "enhancer unavailable, bypassed honestly: " + err.message);
     }
   } else {
-    leadEngine = "fallback";
-    $("leadEngineNote").textContent = "Lead voice: AudioWorklet unavailable in this browser (" +
-      workletErr.message + "), so the lead is a native sawtooth oscillator — NOT PolyBLEP. " +
-      "Key release still releases the note (gain envelope). " +
-      "The PolyBLEP maths is still verified offline below; the native plugin always uses the real thing.";
     enhTransportState = "unavailable";
     setEnhSlidersEnabled(false);
     $("enhStatus").innerHTML = "enhancer: <b>unavailable — bypassed</b> (worklet module failed: " +
       workletErr.message + ") — sliders disabled";
     logEvent("audio", "AudioWorklet module failed (" + workletErr.message +
-      "); lead native-saw fallback + enhancer bypass, both labelled in UI");
+      "); enhancer bypass, labelled in UI");
   }
   updateTransportPill();
   updateLatencyPill();
@@ -3535,7 +3429,7 @@ $("toneBtn").onclick = () => { startDrawLoop();
   logEvent("audio", "440 Hz test tone, −12 dBFS, 1 s, through master chain");
 };
 
-/* ---------- plugin lab params ---------- */
+/* ---------- manual master chain params ---------- */
 let _satCurveKey2 = null, _clipCurveKey = null;
 function applyParams() {
   if (!ctx) return;
@@ -3593,13 +3487,13 @@ $("abBtn").onclick = () => {
       note = "Bypass matched at " + matchDb.toFixed(1) + " dB from measured pre/post RMS " +
         "(pre " + lin2db(pre).toFixed(1) + " dBFS RMS, post " + lin2db(post).toFixed(1) + " dBFS RMS).";
     } else {
-      note = "No signal to measure, so bypass matched at 0 dB. Play the loop, then switch for a real match.";
+      note = "No signal to measure, so bypass matched at 0 dB. Play the source, then switch for a real match.";
     }
     window.rampGain20(nodes.bypassGain.gain, db2lin(matchDb), t);
     window.rampGain20(nodes.chainGain.gain, 0, t);
     peakHold = 0; // A/B switch: hold restarts for the newly heard path
     bypassed = true; $("o-ab").textContent = "bypass"; $("abBtn").textContent = "Hear processed";
-    $("dawAbNote").textContent = note; logEvent("ab", note);
+    $("chainAbNote").textContent = note; logEvent("ab", note);
   } else {
     window.rampGain20(nodes.chainGain.gain, 1, t);
     window.rampGain20(nodes.bypassGain.gain, 0, t);
@@ -3644,7 +3538,7 @@ $("rotBtn").onclick = () => {
   const bl = bufOf(nodes.rotAnL), br = bufOf(nodes.rotAnR);
   nodes.rotAnL.getFloatTimeDomainData(bl); nodes.rotAnR.getFloatTimeDomainData(br);
   const g = Q.evaluateRotator(bl, br, ctx.sampleRate, 200);
-  if (g.crestBeforeDb == null) { $("rotRead").textContent = "No signal at rotator input to measure — play the loop first. Rotator stays off."; return; }
+  if (g.crestBeforeDb == null) { $("rotRead").textContent = "No signal at rotator input to measure — play the source first. Rotator stays off."; return; }
   $("rotRead").textContent = "Measured at rotator input (post-width, pre-EQ) through the same " +
     "4× 1st-order allpass cascade that engaging switches in: crest " + g.crestBeforeDb.toFixed(2) + " → " +
     g.crestAfterDb.toFixed(2) + " dB (Δ " + g.deltaDb.toFixed(2) + " dB), TP " + g.tpBeforeDb.toFixed(2) +
@@ -3697,11 +3591,6 @@ $("pinkBtn").onclick = () => {
   $("pinkRead").textContent = "Pink ruler (generated, seed 1337): slope " + comp.slopeDbOct.toFixed(2) +
     " dB/oct (reference −3.01), compliance " + comp.score.toFixed(0) + "/100, corridor RMS " +
     comp.rmsDevDb.toFixed(2) + " dB, smiley " + comp.smileyDb.toFixed(1) + " dB.";
-};
-$("ksBtn").onclick = () => {
-  if (!ctx) { $("pinkRead").textContent = "Start Audio first — Karplus-Strong tone not played.";
-    logEvent("audio", "Karplus-Strong pressed before Start Audio: nothing played"); return; }
-  playBuffer(Q.karplusStrong(220, ctx.sampleRate, 2, 42, 1.5), -6, "Karplus-Strong 220 Hz waveguide tone");
 };
 $("repairBtn").onclick = () => {
   const sr = 48000, src = new Float64Array(sr);
@@ -3783,180 +3672,6 @@ function updatePhasePinkMeters() {
   }
 }
 
-/* ---------- voices ---------- */
-/* Every loop voice (kick/hat/bass/chords/click) and fallback lead note is
-   registered here so Stop can silence notes already scheduled inside the
-   120 ms lookahead horizon, not just clear the timer. */
-const scheduledVoices = new Set();
-const fallbackVoices = new Map(); // freq -> Set of {src,gain,held}
-function trackVoice(src, gain, onEnded) {
-  const v = { src: src, gain: gain };
-  scheduledVoices.add(v);
-  src.onended = () => { scheduledVoices.delete(v); if (onEnded) onEnded(); };
-  return v;
-}
-function silenceVoice(v, t) {
-  // Transport stop fade 20 ms (zero-click-1015, was 10 ms). Linear,
-  // declared: the voice envelope's current value is not readable
-  // (no getValueAtTime), so a raised-cosine absolute curve cannot be
-  // anchored; cancelAndHold + linear to exact 0 is value-continuous
-  // with a bounded slope kink, unlike an instant stop step.
-  try {
-    const p = v.gain.gain;
-    if (p.cancelAndHoldAtTime) { p.cancelAndHoldAtTime(t); p.linearRampToValueAtTime(0, t + 0.02); }
-    else { p.cancelScheduledValues(t); p.setValueAtTime(0, t); }
-  } catch (e) {}
-  try { v.src.stop(t + 0.05); } catch (e) {}
-}
-function stopScheduledVoices() {
-  if (!ctx) return;
-  const t = ctx.currentTime;
-  scheduledVoices.forEach(v => silenceVoice(v, t));
-  scheduledVoices.clear();
-  fallbackVoices.clear();
-}
-function leadNoteOn(freq, dur, vel, when) {
-  if (!ctx) return;
-  const start = when || ctx.currentTime;
-  if (leadEngine === "polyblep" && leadWorklet) {
-    leadWorklet.port.postMessage({ type:"on", freq:freq, vel:vel || 0.8, start:start, dur:dur || 0 });
-  } else {
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = "sawtooth"; o.frequency.value = freq;
-    const d = dur || 1.5;
-    g.gain.setValueAtTime(0, start);
-    g.gain.linearRampToValueAtTime(0.35 * (vel || 0.8), start + 0.005);
-    g.gain.setTargetAtTime(0.2 * (vel || 0.8), start + 0.005, 0.08);
-    g.gain.setTargetAtTime(0, start + d, 0.04);
-    o.connect(g); g.connect(chanNodes.lead.input); o.start(start); o.stop(start + d + 0.4);
-    const voice = { src: o, gain: g, held: !dur };
-    if (!fallbackVoices.has(freq)) fallbackVoices.set(freq, new Set());
-    fallbackVoices.get(freq).add(voice);
-    trackVoice(o, g, () => { const set = fallbackVoices.get(freq); if (set) set.delete(voice); });
-  }
-}
-function leadNoteOff(freq) {
-  if (!ctx) return;
-  if (leadEngine === "polyblep" && leadWorklet) {
-    leadWorklet.port.postMessage({ type:"off", freq:freq, time:ctx.currentTime });
-  } else {
-    // Fallback key release is real: held native-saw voices at this freq get a
-    // gain release now instead of ringing out their fixed envelope.
-    const set = fallbackVoices.get(freq);
-    if (set) Array.from(set).forEach(v => { if (v.held) silenceVoice(v, ctx.currentTime); });
-  }
-}
-let noiseBuf = null;
-function getNoise() {
-  if (!noiseBuf) {
-    noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-    const d = noiseBuf.getChannelData(0);
-    let seed = 22222; // deterministic LCG noise, same hat every load
-    for (let i = 0; i < d.length; i++) { seed = (seed * 1103515245 + 12345) & 0x7fffffff; d[i] = seed / 0x40000000 - 1; }
-  }
-  return noiseBuf;
-}
-function kick(t) {
-  const o = ctx.createOscillator(), g = ctx.createGain();
-  o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.11);
-  g.gain.setValueAtTime(0.95, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
-  o.connect(g); g.connect(chanNodes.kick.input); o.start(t); o.stop(t + 0.3); trackVoice(o, g);
-}
-function hat(t, open) {
-  const src = ctx.createBufferSource(); src.buffer = getNoise();
-  const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 8000;
-  const g = ctx.createGain(), dur = open ? 0.22 : 0.05;
-  g.gain.setValueAtTime(open ? 0.20 : 0.26, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  src.connect(hp); hp.connect(g); g.connect(chanNodes.kick.input); src.start(t); src.stop(t + dur + 0.02); trackVoice(src, g);
-}
-function bassNote(t, midi, dur) {
-  const o = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
-  o.type = "sawtooth"; o.frequency.value = midiFreq(midi);
-  lp.type = "lowpass"; lp.frequency.setValueAtTime(700, t);
-  lp.frequency.exponentialRampToValueAtTime(220, t + dur); lp.Q.value = 4;
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.55, t + 0.005);
-  g.gain.setTargetAtTime(0, t + dur * 0.7, 0.03);
-  o.connect(lp); lp.connect(g); g.connect(chanNodes.bass.input); o.start(t); o.stop(t + dur + 0.15); trackVoice(o, g);
-}
-function chord(t, midis, dur) {
-  midis.forEach(m => {
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = "triangle"; o.frequency.value = midiFreq(m);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.16, t + 0.03);
-    g.gain.setTargetAtTime(0, t + dur * 0.75, 0.09);
-    o.connect(g); g.connect(chanNodes.chords.input); o.start(t); o.stop(t + dur + 0.4); trackVoice(o, g);
-  });
-}
-function click(t, accent) {
-  const o = ctx.createOscillator(), g = ctx.createGain();
-  o.frequency.value = accent ? 2000 : 1400;
-  g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
-  o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.06); trackVoice(o, g);
-}
-
-/* ---------- transport: lookahead scheduler ---------- */
-let schedTimer = null, nextStepTime = 0, curStep = 0, curBar = 1;
-const stepQueue = [];
-const bpm = () => Math.max(60, Math.min(200, parseFloat($("bpm").value) || 124));
-const stepDur = () => 60 / bpm() / 4;
-const BASS_PATTERN = { 0:33, 3:33, 6:36, 8:33, 11:40, 14:31 }; // A1 A1 C2 A1 E2 G1
-function scheduleStep(step, t) {
-  const d = stepDur();
-  if (step % 4 === 0) kick(t);
-  if (step % 4 === 2) hat(t, false);
-  if (step === 15) hat(t, true);
-  if (BASS_PATTERN[step] !== undefined) bassNote(t, BASS_PATTERN[step], d * 2.4);
-  if (step === 0) chord(t, [57, 60, 64], d * 8);       // Am
-  if (step === 8) chord(t, [53, 57, 60], d * 8);       // F
-  if (pattern[step] !== undefined)
-    leadNoteOn(midiFreq(SEQ_ROWS[pattern[step]].midi), d * 0.92, 0.75, t);
-  if (metroOn && step % 4 === 0) click(t, step === 0);
-  stepQueue.push({ step: step, bar: curBar, time: t });
-}
-function schedulerTick() {
-  while (nextStepTime < ctx.currentTime + 0.12) {
-    scheduleStep(curStep, nextStepTime);
-    nextStepTime += stepDur();
-    curStep++;
-    if (curStep >= 16) { curStep = 0; curBar++; }
-  }
-}
-$("playBtn").onclick = () => {
-  if (!ctx || playing) return;
-  ctx.resume(); playing = true; curStep = 0; curBar = 1; stepQueue.length = 0;
-  nextStepTime = ctx.currentTime + 0.06;
-  schedTimer = setInterval(schedulerTick, 25); schedulerTick(); startDrawLoop();
-  $("playBtn").classList.add("on"); $("playBtn").textContent = "▶ Playing";
-  logEvent("transport", "play at " + bpm() + " BPM");
-};
-$("stopBtn").onclick = () => {
-  if(window.__shellDawPoll){clearInterval(window.__shellDawPoll);window.__shellDawPoll=null;}
-  const wasPlaying = playing;
-  playing = false; clearInterval(schedTimer); stepQueue.length = 0;
-  stopScheduledVoices(); // silence kick/hat/bass/chords/click/fallback-lead already scheduled
-  if (ctx && leadWorklet) leadWorklet.port.postMessage({ type:"allOff", time:ctx.currentTime });
-  $("playBtn").classList.remove("on"); $("playBtn").textContent = "▶ Play loop";
-  $("barBeat").textContent = "– . –"; paintPlayhead(-1);
-  logEvent("transport", wasPlaying ? "stop — scheduled notes silenced" :
-    "stop — loop was not playing; scheduled/held notes silenced");
-};
-$("metroBtn").onclick = () => {
-  metroOn = !metroOn;
-  $("metroBtn").textContent = "Metronome: " + (metroOn ? "on" : "off");
-  $("metroBtn").classList.toggle("on", metroOn);
-  $("metroBtn").setAttribute("aria-pressed", String(metroOn));
-};
-$("bpm").addEventListener("change", () => logEvent("transport", "BPM set to " + bpm()));
-let _prevStep = -1;
-function paintPlayhead(step) {
-  if (step === _prevStep) return;
-  if (_prevStep >= 0)
-    SEQ_ROWS.forEach((row, r) => seqCells[r][_prevStep].classList.remove("now"));
-  if (step >= 0) // step -1 = clear only (Stop); never index seqCells[r][-1]
-    SEQ_ROWS.forEach((row, r) => seqCells[r][step].classList.add("now"));
-  _prevStep = step;
-}
-
 /* ---------- meters / draw ---------- */
 const _bufCache = new WeakMap(), _elCache = {}, _txtCache = {};
 function bufOf(a){ let b=_bufCache.get(a); if(!b||b.length!==a.fftSize){b=new Float32Array(a.fftSize);_bufCache.set(a,b);} return b; }
@@ -3978,11 +3693,6 @@ function drawLoop(ts) {
   if (document.hidden) { requestAnimationFrame(drawLoop); return; }
   if (ts && ts - _lastDraw < 50) { requestAnimationFrame(drawLoop); return; } /* 20 fps meters */
   _lastDraw = ts || 0;
-  CHANNELS.forEach(c => {
-    const p = peakOf(chanNodes[c.id].analyser), db = lin2db(p);
-    setMeterW("meter-" + c.id, Math.max(0, Math.min(100, (db + 48) / 48 * 100)));
-    setTxt("peak-" + c.id, "peak " + (p > 0 ? fmtDb(db) : "—"));
-  });
   const bl = bufOf(nodes.outAnL), br = bufOf(nodes.outAnR);
   nodes.outAnL.getFloatTimeDomainData(bl); nodes.outAnR.getFloatTimeDomainData(br);
   let sl = 0, sr = 0, slr = 0, pL = 0, pR = 0;
@@ -3999,18 +3709,8 @@ function drawLoop(ts) {
   updatePhasePinkMeters();
   const gr = nodes.glue.reduction;
   setTxt("grRead", (typeof gr === "number" ? gr.toFixed(1) : "—") + " dB");
-  if (playing) {
-    let shown = null;
-    while (stepQueue.length && stepQueue[0].time <= ctx.currentTime) shown = stepQueue.shift();
-    if (shown) {
-      $("barBeat").textContent = shown.bar + " . " + (Math.floor(shown.step / 4) + 1);
-      paintPlayhead(shown.step);
-    }
-  }
-  /* Idle stop: DAW not playing and measured output silent for ~0.5 s of
-     meter frames -> stop rAF entirely (restarted by play/tone/piano).
-     Meters keep their last measured values; nothing is faked to zero. */
-  if (!playing && pL < 0.0005 && pR < 0.0005) {
+  /* Idle stop: measured output silent for ~0.5 s of meter frames -> stop rAF (restarted by play/tone/audition). Meters keep last measured values. */
+  if ( pL < 0.0005 && pR < 0.0005) {
     if (++_drawIdleFrames > 10) { _drawOn = false; return; }
   } else _drawIdleFrames = 0;
   requestAnimationFrame(drawLoop);
@@ -4164,7 +3864,7 @@ const TESTS = [
       const naive = aliasDb(f0, false, fs), blep = aliasDb(f0, true, fs);
       return { pass: blep < naive - 8, meas: "saw at " + f0 + " Hz, 16k FFT, non-harmonic energy: naive " +
         naive.toFixed(1) + " dB, PolyBLEP " + blep.toFixed(1) + " dB — improvement " +
-        (naive - blep).toFixed(1) + " dB (threshold > 8 dB). Same PolyBLEP formula as the lead voice." };
+        (naive - blep).toFixed(1) + " dB (threshold > 8 dB). Same PolyBLEP formula as the worklet oscillator." };
     } },
   { id:"determ", name:"Determinism — two identical offline renders, hashed",
     run: async () => {
@@ -4292,7 +3992,7 @@ window.renderAutoStageChecklist=function(stages){
   }).join('\n');
 };
 /* AUTO engine panel wiring (uploaded track or synthetic demo; result kept
-   for audition/export, never applied to mixer/chain parameters) */
+   for audition/export, never applied to manual chain parameters) */
 (function(){
   var btn=document.getElementById('autoBtn'); if(!btn||!window.QLEEBO_DSP) return;
   var auditionBtn=document.getElementById('autoAuditionBtn');
@@ -4315,7 +4015,7 @@ window.renderAutoStageChecklist=function(stages){
       try{ await startAudio(); }catch(e){ statusEl.textContent='Audio start failed: '+e.message+' — AUTO output kept, press Start Audio then audition.'; return; }
       if(!ctx){ statusEl.textContent='Audio not running yet — press Start Audio, then audition. AUTO output kept.'; return; } }
     if(ctx.state==='suspended'){ try{ await ctx.resume(); }catch(e){} }
-    // Transport fades (zero-click-1015): previous audition fades out
+    // Zero-click fades: previous audition fades out
     // 20 ms raised-cosine and stops after; new one fades in (seek-like
     // overlap, weights sum to 1) and out over its last 20 ms.
     if(autoAuditionSrc){var oldSrc=autoAuditionSrc; autoAuditionSrc=null;
@@ -4338,7 +4038,7 @@ window.renderAutoStageChecklist=function(stages){
     if(durAud>0.04)window.rampGain20(fade.gain,0,tAud+durAud-0.02);
     statusEl.textContent='Auditioning AUTO output: '+(autoResult.L.length/autoResult.sr).toFixed(1)+
       ' s at '+autoResult.sr+' Hz, direct to output bus (master chain bypassed for audition, '+
-      'so this is the exported signal). Not applied to the loop/mixer/chain.';
+      'so this is the exported signal). Not applied to the manual chain.';
     logEvent('auto','auditioning AUTO output direct to output bus ('+autoResult.sr+' Hz)');
   });
   if(exportBtn) exportBtn.addEventListener('click',function(){
@@ -4406,9 +4106,9 @@ window.renderAutoStageChecklist=function(stages){
     renderAutoStageChecklist(r.stages);
     var _an=window.QLEEBO_UNIFIED&&QLEEBO_UNIFIED.getAnalysis();
     statusEl.textContent='AUTO output ready ('+srcLabel+', '+sr+' Hz'+(_an&&_an.lufs!=null?'; shared workstation analysis LUFS* '+_an.lufs.toFixed(2):'')+'): audition or export WAV above. '+
-      'Not applied to the demo loop, mixer, or master-chain parameters.';
+      'Not applied to the manual master-chain parameters.';
     logEvent('auto','AUTO run on '+srcLabel+' preset '+preset+' at '+sr+' Hz: '+
-      formatAutoReadout(r,sr,N/sr,srcLabel)+' | output kept for audition/WAV export, not applied to loop/mixer/chain');
+      formatAutoReadout(r,sr,N/sr,srcLabel)+' | output kept for audition/WAV export, not applied to manual chain');
    }catch(err){
     // Fail loud, clear stale results: a previous run must not pose as this one.
     setAutoResult(null,0,null);
@@ -4521,7 +4221,7 @@ window.renderAutoStageChecklist=function(stages){
     if(optCancel)optCancel.disabled=false;
     if(abA)abA.disabled=true; if(abB)abB.disabled=true; optAB=null;
     setAutoResult(null,0,null);
-    if(pb)pb.style.width='0%'; if(pt)pt.textContent='AUTO OPTIMAL starting… 0% [0] trim/DC';
+    if(pb)pb.style.width='0%'; if(pt)pt.textContent='AUTO OPTIMAL starting… 0% MIX [0] trim/DC → [6] balance gate → MASTER [7]';
     try{
       var up=window.QLEEBO_UNIFIED&&QLEEBO_UNIFIED.unifiedSource();
       var L,R,srcLabel;
@@ -4554,7 +4254,22 @@ window.renderAutoStageChecklist=function(stages){
             if(pt)pt.textContent='AUTO OPTIMAL running… '+pct+'% (hierarchy [0]→[7], chunked async, Cancel works)';}};})()});
       if(!r){ if(pt)pt.textContent='AUTO OPTIMAL cancelled — no output kept; audition/export disabled.';
         read.textContent='Cancelled — no AUTO OPTIMAL output, no A/B.'; setAutoResult(null,0,null); return; }
-      if(pb)pb.style.width='100%'; if(pt)pt.textContent='AUTO OPTIMAL done 100%.';
+      var mixGate=window.QLEEBO_MIX_FIRST.fromStages(r.stages);
+      var gateEl=document.getElementById('mixGateRead');
+      if((r.winner==='optimal'||r.winner==='baseline-identity')&&!mixGate.balanced){
+        read.textContent='MASTER BLOCKED — MIX stage [0]–[6] unbalanced: '+mixGate.reasons.join('; ')+'. No loudness push, no output kept, audition/export disabled.';
+        setAutoResult(null,0,null); optAB=null;
+        if(abA)abA.disabled=true; if(abB)abB.disabled=true;
+        if(pb)pb.style.width='0%'; if(pt)pt.textContent='MASTER BLOCKED — mix unbalanced, see balance gate.';
+        if(gateEl)gateEl.textContent='Balance gate FAIL — MASTER BLOCKED: '+mixGate.reasons.join('; ')+'.';
+        statusEl.textContent='MASTER BLOCKED — mix unbalanced after MIX stage; master loudness/true-peak not applied, no partial output.';
+        logEvent('auto','MASTER BLOCKED mix unbalanced: '+mixGate.reasons.join('; '));
+        return;
+      }
+      if(gateEl)gateEl.textContent=(r.winner==='optimal'||r.winner==='baseline-identity')?
+        'Balance gate PASS — MIX [0]–[6] verified balanced, MASTER [7] loudness/true-peak applied.':
+        'Balance gate: no measurable mix ('+r.winner+') — no loudness push, nothing invented.';
+      if(pb)pb.style.width='100%'; if(pt)pt.textContent='AUTO OPTIMAL done 100% — MIX balanced, MASTER applied.';
       setAutoResult(r,sr,preset);
       optAB=r.ab?{aL:r.ab.aL,aR:r.ab.aR,bL:r.ab.bL,bR:r.ab.bR,sr:sr,
         matchedLufs:r.ab.matchedLufs,deltaLu:r.ab.deltaLu}:null;
@@ -4655,38 +4370,11 @@ window.renderAutoStageChecklist=function(stages){
 
 </script>
 <script>
-/* Instrument shell wiring: proxies real controls only, no fake state. */
+/* QA/chain/AI-diff + sticky playback bridge wiring: proxies real controls only. */
 (function(){
-  var Q=window.QLEEBO_DSP; if(!Q||!Q.shellModePlan) return;
+  var Q=window.QLEEBO_DSP; if(!Q) return;
   var $=function(id){return document.getElementById(id)};
-  /* modes */
-  function setMode(m){var plan=Q.shellModePlan(m);document.body.dataset.shellMode=plan.mode;
-    document.querySelectorAll("[data-shell-mode]").forEach(function(b){
-      var on=b.dataset.shellMode===plan.mode;b.classList.toggle("on",on);b.setAttribute("aria-pressed",String(on));});
-    try{localStorage.setItem("qleebo-shell-mode",plan.mode)}catch(e){}}
-  document.querySelectorAll("[data-shell-mode]").forEach(function(b){
-    b.addEventListener("click",function(){setMode(b.dataset.shellMode)});});
-  var saved="studio"; try{saved=localStorage.getItem("qleebo-shell-mode")||"studio"}catch(e){}
-  setMode(saved);
-  /* transport route: switching pauses the other transport (one route) */
-  var route=$("shellRoute");
-  function routeLabel(){return route.value==="daw"?"DAW loop transport (separate transport)":"Source track transport";}
-  function pauseSource(){var w=$("wsPlayBtn");if(w&&w.textContent.indexOf("❚")>=0)w.click();}
-  function clearPoll(){if(window.__shellDawPoll){clearInterval(window.__shellDawPoll);window.__shellDawPoll=null;}}
-  function stopDaw(){clearPoll();var s=$("stopBtn");if(s&&!s.disabled)s.click();}
-  $("shellPlay").addEventListener("click",function(){
-    if(route.value==="daw"){pauseSource();
-      var p=$("playBtn");
-      if(p&&p.classList.contains("on")){stopDaw();return;}
-      if(p&&p.disabled&&$("startBtn"))$("startBtn").click();
-      if(window.__shellDawPoll)clearInterval(window.__shellDawPoll);var tries=0,iv=setInterval(function(){tries++;if(route.value!=="daw"){clearInterval(iv);window.__shellDawPoll=null;return;}var q=$("playBtn");
-        if(q&&!q.disabled){clearInterval(iv);window.__shellDawPoll=null;if(!q.classList.contains("on"))q.click();}
-        else if(tries>40){clearInterval(iv);window.__shellDawPoll=null;}},100);window.__shellDawPoll=iv;
-    } else {stopDaw();var w=$("wsPlayBtn");if(w)w.click();}
-  });
-  route.addEventListener("change",function(){clearPoll();
-    if(route.value==="daw")pauseSource();else stopDaw();
-    $("shellRead").textContent=routeLabel();});
+  $("shellPlay").addEventListener("click",function(){var w=$("wsPlayBtn");if(w)w.click();});
   /* A/B + delta hold: active-flagged, restores prior monitor mode */
   var holdStack=[],holdOrig=null;
   function hold(el,mode){if(!el)return;var id=el.id;var active=false;
@@ -4709,8 +4397,8 @@ window.renderAutoStageChecklist=function(stages){
   hold($("shellABHold"),"bypass"); hold($("shellDeltaHold"),"resid");
   /* meter/time/readout bridge, throttled mirror of real meters */
   var last=0, _bridgeOn=false;
-  function transportPlaying(){var w=$("wsPlayBtn"),p=$("playBtn");
-    return (w&&w.textContent.indexOf("❚")>=0)||(p&&p.classList.contains("on"));}
+  function transportPlaying(){var w=$("wsPlayBtn");
+    return !!(w&&w.textContent.indexOf("❚")>=0);}
   function bridgeKick(){if(!_bridgeOn){_bridgeOn=true;requestAnimationFrame(bridge);}}
   function bridge(ts){
     if(document.hidden){requestAnimationFrame(bridge);return;}
@@ -4719,17 +4407,14 @@ window.renderAutoStageChecklist=function(stages){
     if(mL)$("shellMeterL").style.width=mL.style.width||"0%";
     if(mR)$("shellMeterR").style.width=mR.style.width||"0%";
     var lr=$("liveRead");
-    if(route.value==="daw"){$("shellTime").textContent="bar.beat "+($("barBeat")?$("barBeat").textContent:"–")+" · "+routeLabel()+" · meters: source pre-master";
-      var pb=$("playBtn");$("shellPlay").textContent=pb&&pb.classList.contains("on")?"■":"▶";
-      if(lr)$("shellRead").textContent="DAW route · "+lr.textContent;}
-    else{$("shellTime").textContent=($("tCur")?$("tCur").textContent:"0:00.0")+" / "+
-      ($("tDur")?$("tDur").textContent:"0:00.0")+" · "+routeLabel();
-      if(lr)$("shellRead").textContent=lr.textContent;
-      var w=$("wsPlayBtn"); if(w)$("shellPlay").textContent=w.textContent;}
+    $("shellTime").textContent=($("tCur")?$("tCur").textContent:"0:00.0")+" / "+
+      ($("tDur")?$("tDur").textContent:"0:00.0")+" · Source track";
+    if(lr)$("shellRead").textContent=lr.textContent;
+    var w=$("wsPlayBtn"); if(w)$("shellPlay").textContent=w.textContent;
     var gr=$("chainGlueGr"); if(gr&&lr){var m=/GR\s+(-?[\d.]+)/.exec(lr.textContent);
       gr.textContent=m?("GR "+m[1]+" dB (live)"):"GR — (play source)";}
     refreshDiff();
-    /* Idle stop: no transport playing -> one final refresh above, then
+    /* Idle stop: source not playing -> one final refresh above, then
        stop rAF. Restarted by any click/input/change (bridgeKick). */
     if(transportPlaying())requestAnimationFrame(bridge);
     else _bridgeOn=false;
@@ -5206,6 +4891,34 @@ $("remCompAuditionBtn").addEventListener("click",async function(){
   }catch(e){ err("removal-comp-audition",e,"result kept");
     $("remCompRead").textContent="Audition failed: "+e.message+" — result kept."; }
 });
+})();
+</script>
+
+<script>
+/* Declutter wiring: hero drop reuses the real fileIn decode path;
+   anchor jumps open collapsed advanced sections; opening one
+   dispatches resize so canvases redraw at real size. */
+(function(){
+  var drop=document.getElementById("heroDrop"), fi=document.getElementById("fileIn");
+  if(drop&&fi){
+    ["dragenter","dragover"].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.add("drag")})});
+    ["dragleave","drop"].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.remove("drag")})});
+    drop.addEventListener("drop",function(e){
+      var f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0]; if(!f)return;
+      try{var dt=new DataTransfer();dt.items.add(f);fi.files=dt.files;
+        fi.dispatchEvent(new Event("change",{bubbles:true}));}
+      catch(err){var st=document.getElementById("status");
+        if(st)st.textContent="Drop not supported in this browser — tap Upload instead. Previous source kept.";}
+    });
+  }
+  function openAncestors(el){var n=el;while(n){if(n.tagName==="DETAILS")n.open=true;n=n.parentElement}}
+  document.addEventListener("click",function(e){
+    var a=e.target.closest&&e.target.closest('a[href^="#"]'); if(!a)return;
+    var t=document.getElementById(a.getAttribute("href").slice(1)); if(t)openAncestors(t);
+  });
+  document.querySelectorAll("details.adv").forEach(function(d){
+    d.addEventListener("toggle",function(){if(d.open)window.dispatchEvent(new Event("resize"))});
+  });
 })();
 </script>
 </body>
