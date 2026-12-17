@@ -186,7 +186,7 @@ body[data-shell-mode="simple"] #dawZone,body[data-shell-mode="simple"] #analysis
 <div class="wrap">
 <div class="wrap">
 
-  <div id="newBanner" role="status"><b>NEW 2026-12-17: ⭐ AUTO OPTIMAL — one button, strict hierarchy [0] trim/DC → [1] repair → [2] phase/mono bass → [3] corrective EQ + removal compensation → [4] saturation → [5] dynamics/SIDECHAIN DYNAMIC EQ → [6] width/reverb → [7] glue + true-peak ceiling.</b> Every stage measured before/after in the move log; a tier-invariant violation reverts that stage and blocks later moves; final output must beat-or-match the identity baseline or the baseline wins. Progress + cancel, A/B loudness-matched audition, same audition/export as AUTO. Default optimal settings are the page defaults (Streaming −14 LUFS / −1 dBTP, strength 100%, repair on, noise-add off, compensation on). <a href="#autoOptimalBtn" style="color:inherit;text-decoration:underline">Jump to AUTO OPTIMAL in the AUTO card</a>. Also: <b>External sidechain WAV input</b> is labelled in the AUTO card (upload a kick/bass/vocal WAV stem; external bands duck from it, aligned from 0:00) and a <b>REMOVAL COMPENSATION — 30 Hz sub / 16 kHz air</b> panel sits beside it: removing 30 Hz adds measured 60/90 Hz mono-safe harmonics, removing 16 kHz adds measured 8–12 kHz brightness, no removal = no invention. Standalone panel is audition/monitor; the same compensation now also runs inside AUTO OPTIMAL stage [3], quality-gated, and reaches its export when accepted. Also: vocal / repair readiness panel in the AUTO card (measured sibilance proxy + repair stage state on your track, chunked). <b>🎛 SIDECHAIN DYNAMIC EQ</b> is in the AUTO card below — <a href="#scDynPanel" style="color:inherit;text-decoration:underline">jump straight to the 4-band panel</a> (sticky-nav “Sidechain dynamic EQ” too), now with a demo kick key so external bands duck with no stem upload, editable freq/Q per band, and a measured peak-duck bar chart. <b>2026-12-16:</b> AUTO MIX + MASTER and AUTO ORCHESTRATE now run chunked async with visible progress + cancel (chunked, progress + cancel), exact BS.1770 loudness, dynamic EQ + sidechain + mastering comp + FDN space in ORCHESTRATE. In the AUTO card below: FFT 2048/4096 selector with real bin/latency labels, reference-track slot with amount + visible proposals now merged into the AUTO render (quality-gate revert, slot-absent bit-identical), spectral repair + noise gate + de-reverb AUTO stage (quality-gated only-improving, noise-add off by default) with a visible stage checklist, a per-band sidechain dynamic EQ panel (external stem or honest no-sidechain), a visible 24-band node/GR strip under the spectrum (section 04; GR only from measured dynamic runs, static gain never relabelled GR), measured kick/bass/mids/highs correlation, sidechain (Punch) + FDN (Space) lines in the AUTO stage checklist, a PERFECT candidate winner/reasons checklist (only-improving; no winner = identity, nothing applied), and a timbre readout at the selected FFT size (pink corridor ±3 dB, 4000 log-band geometry). If buttons look stale, hard-refresh (Ctrl+F5) — Pages cache is ~10 min.</div>
+  <div id="newBanner" role="status"><b>NEW 2026-12-17: ⭐ AUTO OPTIMAL — one button, strict hierarchy [0] trim/DC → [1] repair → [2] phase/mono bass → [3] corrective EQ + removal compensation → [4] saturation → [5] dynamics/SIDECHAIN DYNAMIC EQ → [6] width/reverb → [7] glue + true-peak ceiling.</b> Every stage measured before/after in the move log; a tier-invariant violation reverts that stage and blocks later moves; final output must beat-or-match the identity baseline or the baseline wins. Progress + cancel, A/B loudness-matched audition, same audition/export as AUTO. Default optimal settings are the page defaults (Streaming −14 LUFS / −1 dBTP, strength 100%, repair on, noise-add off, compensation on). <a href="#autoOptimalBtn" style="color:inherit;text-decoration:underline">Jump to AUTO OPTIMAL in the AUTO card</a>. Also: <b>External sidechain WAV input</b> is labelled in the AUTO card (upload a kick/bass/vocal WAV stem; external bands duck from it, aligned from 0:00) and a <b>REMOVAL COMPENSATION — 30 Hz sub / 16 kHz air</b> panel sits beside it: removing 30 Hz adds measured 60/90 Hz mono-safe harmonics, removing 16 kHz adds measured 8–12 kHz brightness, no removal = no invention. Standalone panel is audition/monitor; the same compensation now also runs inside AUTO OPTIMAL stage [3], quality-gated, and reaches its export when accepted. Also: vocal / repair readiness panel in the AUTO card (measured sibilance proxy + repair stage state on your track, chunked). <b>🎛 SIDECHAIN DYNAMIC EQ</b> is in the AUTO card below — <a href="#scDynPanel" style="color:inherit;text-decoration:underline">jump straight to the 4-band panel</a> (sticky-nav “Sidechain dynamic EQ” too), now with a demo kick key so external bands duck with no stem upload, editable freq/Q per band, and a measured peak-duck bar chart. <b>2026-12-16:</b> AUTO MIX + MASTER and AUTO ORCHESTRATE now run chunked async with visible progress + cancel (chunked, progress + cancel), exact BS.1770 loudness, dynamic EQ + sidechain + mastering comp + FDN space in ORCHESTRATE. In the AUTO card below: FFT 2048/4096 selector with real bin/latency labels, reference-track slot with amount + visible proposals now merged into the AUTO render (quality-gate revert, slot-absent bit-identical), spectral repair + noise gate + de-reverb AUTO stage (quality-gated only-improving, noise-add off by default) with a visible stage checklist, a per-band sidechain dynamic EQ panel (external stem or honest no-sidechain), a visible 24-band node/GR strip under the spectrum (section 04; GR only from measured dynamic runs, static gain never relabelled GR), measured kick/bass/mids/highs correlation, sidechain (Punch) + FDN (Space) lines in the AUTO stage checklist, a PERFECT candidate winner/reasons checklist (only-improving; no winner = identity, nothing applied), and a timbre readout at the selected FFT size (pink corridor ±3 dB, 4000 log-band geometry). Lag fix 2026-12-17: test signal generates chunked in idle time after first paint (upload first and it never overwrites yours), spectral duck + phone/mono translation guard + AUTO/PERFECT loops are chunked async with cancel, and meter/bridge/watchdog animation loops stop when idle and restart on play/activity. If buttons look stale, hard-refresh (Ctrl+F5) — Pages cache is ~10 min.</div>
   <header class="hero">
     <div class="micro">QLEEBO OZONE · Web test surface · Native VST3 in build</div>
     <h1>All-in-One<br><span class="g">Automatic Dynamic Workstation</span></h1>
@@ -1076,6 +1076,39 @@ let faultEntries=[]; let faultSeq=0; let lastHash="00000000";
 let abMatchDb=0;
 let renderStale=false; let _metricRefreshT=0;
 
+const yieldUi=()=>new Promise(r=>setTimeout(r,0));
+/* Chunked twin of makeTestSignal: identical math/order/state (lpL/lpR
+   carried across slices), yields every 8192 samples so page load and
+   the test-signal button never block ~0.4 s in one task. */
+async function makeTestSignalAsync(){
+  const sr=48000, dur=8, n=sr*dur, L=new Float32Array(n), R=new Float32Array(n);
+  const bpm=126, beat=60/bpm;
+  const chord=[220,261.63,329.63,392];
+  let lpL=0,lpR=0;
+  for(let i=0;i<n;i++){
+    const t=i/sr, bt=t%beat, bar=Math.floor(t/beat);
+    let kick=0; if(bt<0.28){const f=120*Math.exp(-bt*22)+42; kick=Math.sin(2*Math.PI*f*bt)*Math.exp(-bt*11)*1.05}
+    const bassNote=[55,55,65.41,49][Math.floor(bar/4)%4];
+    const bassEnv=0.55+0.45*Math.sin(2*Math.PI*(t/(beat*2)));
+    const bass=Math.sin(2*Math.PI*bassNote*t)*0.5*bassEnv;
+    const bassSide=Math.sin(2*Math.PI*bassNote*t+0.9)*0.34*bassEnv;
+    const ht=(t+beat/2)%beat; let hat=0;
+    if(ht<0.05){const nz=Math.sin(i*12.9898)*43758.5453; hat=((nz-Math.floor(nz))*2-1)*Math.exp(-ht*90)*0.16}
+    let pad=0; chord.forEach((f,ci)=>{pad+=Math.sin(2*Math.PI*f*t+ci*0.7)*0.055});
+    pad*=0.75+0.25*Math.sin(2*Math.PI*t/(beat*8));
+    const step=Math.floor(t/(beat/2)), st=t%(beat/2);
+    const scale=[440,523.25,659.25,783.99,659.25,523.25,587.33,440];
+    const lf=scale[step%8];
+    const pluck=(Math.sin(2*Math.PI*lf*t)+0.55*Math.sin(2*Math.PI*lf*2*t)+0.4*Math.sin(2*Math.PI*lf*3.02*t))*Math.exp(-st*7)*0.20;
+    const mud=Math.sin(2*Math.PI*300*t)*0.10*(0.6+0.4*Math.sin(2*Math.PI*t/(beat*4)));
+    let l=kick+bass+bassSide+hat+pad+pluck+mud;
+    let r=kick+bass-bassSide*0.85+hat*0.9+pad*0.92+pluck*0.94+mud;
+    lpL+=0.92*(l-lpL); lpR+=0.92*(r-lpR);
+    L[i]=clamp(lpL*1.15,-1.2,1.2); R[i]=clamp(lpR*1.15,-1.2,1.2);
+    if((i&8191)===8191)await yieldUi();
+  }
+  return {name:"Built-in test signal — synthetic dance loop",sr,L,R,dur};
+}
 function makeTestSignal(){
   const sr=48000, dur=8, n=sr*dur, L=new Float32Array(n), R=new Float32Array(n);
   const bpm=126, beat=60/bpm;
@@ -1642,7 +1675,7 @@ function startPlayback(offset){
   const remain=source.dur-startOff;
   if(!loopOn&&remain>0.04)rampGain20(srcFade.gain,0,t0+remain-0.02);
   live.src=src; playStartAt=t0; playOffset=startOff;
-  playing=true; $("wsPlayBtn").textContent="❚❚";
+  playing=true; $("wsPlayBtn").textContent="❚❚"; startTick();
   rescheduleDeharshLive(t0,startOff);
   applyLive();
 }
@@ -1695,7 +1728,8 @@ async function renderOffline(p,L,R,sr,job){
 async function applyLookaheadLimiter(L,R,sr,ceilingDb,job){
   const ceil=db2lin(ceilingDb-0.25), n=L.length, look=Math.floor(sr*0.005); // envelope sample-peak target ceiling-0.25 dB; TP enforcement below adds its own margin
   const peak=new Float32Array(n);
-  for(let i=0;i<n;i++)peak[i]=Math.max(Math.abs(L[i]),Math.abs(R[i]));
+  for(let i=0;i<n;i++){peak[i]=Math.max(Math.abs(L[i]),Math.abs(R[i]));
+    if((i&262143)===262143)await yieldUi();}
   // sliding window max over [i, i+look]
   const gain=new Float32Array(n).fill(1);
   const deque=[];
@@ -1705,18 +1739,22 @@ async function applyLookaheadLimiter(L,R,sr,ceilingDb,job){
     while(deque.length&&deque[0]>i+look)deque.shift();
     const m=peak[deque[0]];
     gain[i]=m>ceil?ceil/m:1;
+    if((i&262143)===0)await yieldUi();
   }
   // smooth: backward attack ramp, forward release
   const atk=Math.exp(-1/(sr*0.001)), rel=Math.exp(-1/(sr*0.08));
-  for(let i=n-2;i>=0;i--) if(gain[i]>gain[i+1]) gain[i]=gain[i+1]+(gain[i]-gain[i+1])*(1-atk)*0+Math.min(gain[i],gain[i+1]+(1-gain[i+1])*0.02);
+  for(let i=n-2;i>=0;i--){ if(gain[i]>gain[i+1]) gain[i]=gain[i+1]+(gain[i]-gain[i+1])*(1-atk)*0+Math.min(gain[i],gain[i+1]+(1-gain[i+1])*0.02);
+    if((i&262143)===0)await yieldUi(); }
   let g=1;
   for(let i=0;i<n;i++){
     if(gain[i]<g)g=gain[i]; else g=gain[i]+(g-gain[i])*rel;
     L[i]*=g; R[i]*=g;
+    if((i&262143)===262143)await yieldUi();
   }
   // final safety clamp at ceiling-0.25 dB sample peak (envelope already there;
   // clamp only catches envelope overshoot)
-  for(let i=0;i<n;i++){L[i]=clamp(L[i],-ceil,ceil);R[i]=clamp(R[i],-ceil,ceil)}
+  for(let i=0;i<n;i++){L[i]=clamp(L[i],-ceil,ceil);R[i]=clamp(R[i],-ceil,ceil);
+    if((i&262143)===262143)await yieldUi();}
   // measured true-peak enforcement loop: named sinc estimator, scale, re-measure
   // (qleebo-dsp.js enforceCeiling, radius 192, 0.30 dB estimator safety margin)
   const enc=await Q.enforceCeilingAsync(L,R,ceilingDb,{budgetMs:12,
@@ -1731,6 +1769,18 @@ function excerpt(L,R,sr,seconds){
   for(let s=0;s+want<=L.length;s+=win){
     let e=0;for(let i=s;i<s+want;i+=16)e+=L[i]*L[i]+R[i]*R[i];
     if(e>bestE){bestE=e;best=s}
+  }
+  return {L:L.slice(best,best+want),R:R.slice(best,best+want)};
+}
+/* Chunked twin of excerpt: identical scan/order, yields per window. */
+async function excerptAsync(L,R,sr,seconds){
+  const want=Math.min(L.length,Math.floor(sr*seconds));
+  if(want>=L.length)return {L,R};
+  const win=Math.floor(sr*0.5); let best=0,bestE=-1;
+  for(let s=0;s+want<=L.length;s+=win){
+    let e=0;for(let i=s;i<s+want;i+=16)e+=L[i]*L[i]+R[i]*R[i];
+    if(e>bestE){bestE=e;best=s}
+    await yieldUi();
   }
   return {L:L.slice(best,best+want),R:R.slice(best,best+want)};
 }
@@ -2144,8 +2194,8 @@ async function runAnalysis(context){
   analysis=a0; job.done("Analysis done.");
   eqDeviation=analysis.deviation.slice();
   eqCorrection=solveCorrection(eqDeviation);
-  try{ const exC=excerpt(source.L,source.R,source.sr,8);
-    corrGroupState=Q.correlationGroups(exC.L,exC.R,source.sr);
+  try{ const exC=await excerptAsync(source.L,source.R,source.sr,8);
+    corrGroupState=await Q.correlationGroupsAsync(exC.L,exC.R,source.sr,{budgetMs:12});
   }catch(e){ corrGroupState=null; }
   $("metrics").innerHTML=metricHTML(analysis);
   const faults=renderFaults(analysis,"source analysis");
@@ -2189,7 +2239,7 @@ async function perfectMaster(){
     setStatus("perfectStatus","No measurable signal/loudness (digital silence, empty, or DC-only) — PERFECT search not run; no optimum invented.");
     btn.disabled=false; $("prog").style.display="none"; return;
   }
-  const ex0=excerpt(source.L,source.R,source.sr,8);
+  const ex0=await excerptAsync(source.L,source.R,source.sr,8);
   // Stage-0 -6 dB headroom first, down-only (keep-building-0810):
   // candidates render at the -6 peak-estimate operating point;
   // winner trim translated back (+hrDb) before apply, ceiling last
@@ -2197,7 +2247,8 @@ async function perfectMaster(){
   const hrStage0=Q.headroomStage0(analysis.truePeakDb);
   const ex={L:Float32Array.from(ex0.L),R:Float32Array.from(ex0.R)};
   if(hrStage0.deltaDb<0){const hg=db2lin(hrStage0.deltaDb);
-    for(let i=0;i<ex.L.length;i++){ex.L[i]*=hg;ex.R[i]*=hg;}}
+    for(let i=0;i<ex.L.length;i++){ex.L[i]*=hg;ex.R[i]*=hg;
+      if((i&262143)===262143)await yieldUi();}}
   const baseCrest=analysis.crestDb;
   // analytic initialisation from measured faults
   const loudErr=target-analysis.lufs;
@@ -2419,8 +2470,10 @@ $("fileIn").addEventListener("change",async e=>{
   }
   e.target.value="";
 });
-$("testBtn").addEventListener("click",()=>{
-  loadSource(makeTestSignal(),"Synthetic dance loop generated in code at 48 kHz — kick, sub bass, hats, pad, pluck. Deliberately imperfect so the fault protocol has real work to do.");
+$("testBtn").addEventListener("click",async e=>{
+  e.currentTarget.disabled=true;
+  try{ loadSource(await makeTestSignalAsync(),"Synthetic dance loop generated in code at 48 kHz — kick, sub bass, hats, pad, pluck. Deliberately imperfect so the fault protocol has real work to do."); }
+  finally{ e.currentTarget.disabled=false; }
 });
 $("analyzeBtn").addEventListener("click",()=>runAnalysis("manual").catch(err=>{if(window.qleeboLogError)qleeboLogError("analysis","manual",err,"previous analysis kept");setStatus("status","Analysis error: "+err.message)}));
 $("renderBtn").addEventListener("click",async e=>{
@@ -2472,8 +2525,10 @@ $("dlDecision").addEventListener("click",()=>{
 /* resize handled debounced in fitCanvas section */
 
 /* ============================== live loop ============================== */
-let _lastTick=0;
+let _lastTick=0, _tickOn=false;
+function startTick(){ if(!_tickOn){_tickOn=true; requestAnimationFrame(tick);} }
 function tick(ts){
+  if(!playing){_tickOn=false; if(source)$("tCur").textContent=fmtTime(currentTime()); return;}
   requestAnimationFrame(tick);
   if(document.hidden) return;
   if(ts && ts-_lastTick<66) return; /* ~15 fps UI: was 60 fps canvas+DOM */
@@ -2514,9 +2569,18 @@ function tick(ts){
 
 /* ============================== init ============================== */
 buildControls();
-loadSource(makeTestSignal(),"Synthetic dance loop generated in code at 48 kHz — kick, sub bass, hats, pad, pluck. Deliberately imperfect: hot peaks, wide low end, harsh presence, so the fault protocol has real work to do. Upload your own track any time.");
 drawSpectrum();
-tick();
+/* Deferred test signal: first paint + controls first; generation is
+   chunked async (makeTestSignalAsync) in idle time. If the user uploads
+   first, their source wins and the demo never overwrites it. */
+(function deferTestSignal(){
+  const go=async()=>{ if(source)return;
+    const sig=await makeTestSignalAsync();
+    if(!source)loadSource(sig,"Synthetic dance loop generated in code at 48 kHz — kick, sub bass, hats, pad, pluck. Deliberately imperfect: hot peaks, wide low end, harsh presence, so the fault protocol has real work to do. Upload your own track any time.");
+  };
+  if(window.requestIdleCallback)requestIdleCallback(go,{timeout:1500});
+  else setTimeout(go,50);
+})();
 
 /* Unified bridge: one upload feeds every automatic engine on this page. */
 window.QLEEBO_UNIFIED={
@@ -2647,7 +2711,7 @@ for (let m = 60; m <= 76; m++) {
   b.className = "key" + (name.includes("#") ? " black" : "");
   b.textContent = name; b.setAttribute("aria-label", "Play " + name);
   const f = midiFreq(m);
-  b.addEventListener("pointerdown", e => { e.preventDefault(); b.classList.add("held"); leadNoteOn(f, null, 0.8); });
+  b.addEventListener("pointerdown", e => { e.preventDefault(); b.classList.add("held"); if (typeof startDrawLoop === "function") startDrawLoop(); leadNoteOn(f, null, 0.8); });
   const off = () => { b.classList.remove("held"); leadNoteOff(f); };
   b.addEventListener("pointerup", off); b.addEventListener("pointerleave", off); b.addEventListener("pointercancel", off);
   pianoEl.appendChild(b);
@@ -3334,7 +3398,7 @@ async function startAudio() {
   updateEnginePill(); // pill/button read ctx.state, updated again on every statechange
   ["toneBtn","playBtn","stopBtn","abBtn","faultBtn"].forEach(id => $(id).disabled = false);
   logEvent("audio", "started at " + c.sampleRate + " Hz");
-  requestAnimationFrame(drawLoop);
+  startDrawLoop();
   updateLatencyPill();
   // One self-contained worklet module registers both processors (PolyBLEP
   // lead + enhancer). Node construction is tried separately so one failure
@@ -3429,7 +3493,7 @@ function sendEnhParams() {
   }
 }
 $("startBtn").onclick = () => startAudio().catch(e => logEvent("error", "start failed: " + e.message));
-$("toneBtn").onclick = () => {
+$("toneBtn").onclick = () => { startDrawLoop();
   if (!ctx) return;
   const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
   o.frequency.value = 440; g.gain.value = 0;
@@ -3829,7 +3893,7 @@ $("playBtn").onclick = () => {
   if (!ctx || playing) return;
   ctx.resume(); playing = true; curStep = 0; curBar = 1; stepQueue.length = 0;
   nextStepTime = ctx.currentTime + 0.06;
-  schedTimer = setInterval(schedulerTick, 25); schedulerTick();
+  schedTimer = setInterval(schedulerTick, 25); schedulerTick(); startDrawLoop();
   $("playBtn").classList.add("on"); $("playBtn").textContent = "▶ Playing";
   logEvent("transport", "play at " + bpm() + " BPM");
 };
@@ -3872,15 +3936,19 @@ function peakOf(analyser) {
   let p = 0; for (let i = 0; i < buf.length; i++) { const a=Math.abs(buf[i]); if(a>p)p=a; }
   return p;
 }
-let _lastDraw = 0;
+let _lastDraw = 0, _drawOn = false, _drawIdleFrames = 0;
+const _meterW = {};
+function setMeterW(id, pct) { const r = Math.round(pct * 2) / 2;
+  if (_meterW[id] !== r) { _meterW[id] = r; el(id).style.width = r + "%"; } }
+function startDrawLoop() { if (!_drawOn && ctx) { _drawOn = true; _drawIdleFrames = 0; requestAnimationFrame(drawLoop); } }
 function drawLoop(ts) {
-  requestAnimationFrame(drawLoop);
-  if (!ctx || document.hidden) return;
-  if (ts && ts - _lastDraw < 50) return; /* 20 fps meters: was 60 fps + allocs/frame */
+  if (!ctx) { _drawOn = false; return; }
+  if (document.hidden) { requestAnimationFrame(drawLoop); return; }
+  if (ts && ts - _lastDraw < 50) { requestAnimationFrame(drawLoop); return; } /* 20 fps meters */
   _lastDraw = ts || 0;
   CHANNELS.forEach(c => {
     const p = peakOf(chanNodes[c.id].analyser), db = lin2db(p);
-    el("meter-" + c.id).style.width = Math.max(0, Math.min(100, (db + 48) / 48 * 100)) + "%";
+    setMeterW("meter-" + c.id, Math.max(0, Math.min(100, (db + 48) / 48 * 100)));
     setTxt("peak-" + c.id, "peak " + (p > 0 ? fmtDb(db) : "—"));
   });
   const bl = bufOf(nodes.outAnL), br = bufOf(nodes.outAnR);
@@ -3907,6 +3975,13 @@ function drawLoop(ts) {
       paintPlayhead(shown.step);
     }
   }
+  /* Idle stop: DAW not playing and measured output silent for ~0.5 s of
+     meter frames -> stop rAF entirely (restarted by play/tone/piano).
+     Meters keep their last measured values; nothing is faked to zero. */
+  if (!playing && pL < 0.0005 && pR < 0.0005) {
+    if (++_drawIdleFrames > 10) { _drawOn = false; return; }
+  } else _drawIdleFrames = 0;
+  requestAnimationFrame(drawLoop);
 }
 
 /* ---------- fault analysis ---------- */
@@ -4492,7 +4567,7 @@ window.renderAutoStageChecklist=function(stages){
     log.add("unhandledrejection","global",ev.reason,"promise rejection contained; UI state may need retry"); render();
   });
   /* freeze watchdog: frame gap >250ms while visible */
-  var last=performance.now(), gaps=0;
+  var last=performance.now(), gaps=0, _watchOn=false, watchUntil=0;
   function watch(ts){
     var gap=ts-last; last=ts;
     if(gap>250 && !document.hidden && gaps<50){
@@ -4501,9 +4576,16 @@ window.renderAutoStageChecklist=function(stages){
         "chunked async analysis yields every ~12 ms; if repeated during upload, cancel and report this log");
       render();
     }
-    requestAnimationFrame(watch);
+    /* Idle stop: watchdog runs for 60 s after last user activity (covers
+       upload/AUTO/PERFECT runs the user just started), then stops rAF. */
+    if(performance.now()<watchUntil)requestAnimationFrame(watch);
+    else _watchOn=false;
   }
-  requestAnimationFrame(watch);
+  function watchKick(){watchUntil=performance.now()+60000;last=performance.now();
+    if(!_watchOn){_watchOn=true;requestAnimationFrame(watch);}}
+  ["click","pointerdown","keydown","change"].forEach(function(ev){
+    document.addEventListener(ev,watchKick,{passive:true,capture:true});});
+  watchKick();
   function dl(name,text){
     var a=document.createElement("a");
     a.href=URL.createObjectURL(new Blob([text],{type:"text/plain"})); a.download=name; a.click();
@@ -4578,9 +4660,13 @@ window.renderAutoStageChecklist=function(stages){
   }
   hold($("shellABHold"),"bypass"); hold($("shellDeltaHold"),"resid");
   /* meter/time/readout bridge, throttled mirror of real meters */
-  var last=0;
-  function bridge(ts){requestAnimationFrame(bridge);if(document.hidden)return;
-    if(ts-last<100)return;last=ts;
+  var last=0, _bridgeOn=false;
+  function transportPlaying(){var w=$("wsPlayBtn"),p=$("playBtn");
+    return (w&&w.textContent.indexOf("❚")>=0)||(p&&p.classList.contains("on"));}
+  function bridgeKick(){if(!_bridgeOn){_bridgeOn=true;requestAnimationFrame(bridge);}}
+  function bridge(ts){
+    if(document.hidden){requestAnimationFrame(bridge);return;}
+    if(ts-last<100){requestAnimationFrame(bridge);return;}last=ts;
     var mL=$("mL"),mR=$("mR");
     if(mL)$("shellMeterL").style.width=mL.style.width||"0%";
     if(mR)$("shellMeterR").style.width=mR.style.width||"0%";
@@ -4595,6 +4681,10 @@ window.renderAutoStageChecklist=function(stages){
     var gr=$("chainGlueGr"); if(gr&&lr){var m=/GR\s+(-?[\d.]+)/.exec(lr.textContent);
       gr.textContent=m?("GR "+m[1]+" dB (live)"):"GR — (play source)";}
     refreshDiff();
+    /* Idle stop: no transport playing -> one final refresh above, then
+       stop rAF. Restarted by any click/input/change (bridgeKick). */
+    if(transportPlaying())requestAnimationFrame(bridge);
+    else _bridgeOn=false;
   }
   /* chain strip with real neutral-value bypass */
   var prior={};
@@ -4650,7 +4740,9 @@ window.renderAutoStageChecklist=function(stages){
       var b=d.querySelector("button");if(b){b.textContent="Bypass";b.setAttribute("aria-pressed","false");}});
     Object.keys(snap).forEach(function(k){setCtl(k,snap[k])});refreshDiff(true);
     $("aiDiffRead").textContent="Rejected — snapshot parameters restored.";});
-  requestAnimationFrame(bridge);
+  ["click","input","change","pointerdown"].forEach(function(ev){
+    document.addEventListener(ev,bridgeKick,{passive:true,capture:true});});
+  bridgeKick();
 })();
 </script>
 <script>

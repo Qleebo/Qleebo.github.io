@@ -293,7 +293,7 @@
         return ch[m < n ? m : per - m];
       };
       for (i = 0; i < n - 1; i++) {
-        if ((i & 8191) === 8191) { done += 8192; yield { done: done, total: total }; }
+        if ((i & 1023) === 1023) { done += 1024; yield { done: Math.min(done, total), total: total }; } /* finer slice: 8192-sample slice measured ~200ms gap on contended VM */
         var lo = i - TP_R + 1, hi = i + TP_R;
         var b0 = Math.max(0, Math.floor(lo / block)), b1 = Math.min(nb - 1, Math.floor(hi / block));
         var winMax = 0;
@@ -333,7 +333,7 @@
     var budget = opts.budgetMs || 12, g = tpScan(channels), r = g.next();
     var t0 = Date.now();
     while (!r.done) {
-      if (opts.onProgress && r.value && r.value.total) opts.onProgress(r.value.done / r.value.total);
+      if (opts.onProgress && r.value && r.value.total) opts.onProgress(Math.min(1, r.value.done / r.value.total));
       if (opts.isCancelled && opts.isCancelled()) return null;
       if (Date.now() - t0 >= budget) {
         await new Promise(function (res) { setTimeout(res, 0); });
@@ -2786,6 +2786,27 @@
       outL[i] = mid + sd; outR[i] = mid - sd; }
     return [outL, outR];
   }
+  /* Chunked twin of translationGuard (phone/mono translation): identical
+     math/order, yields via makeYielder, cancel -> null. */
+  async function translationGuardAsync(L, R, sr, strength, opts) {
+    if (!strength) return [L, R];
+    var tick = makeYielder(opts || {});
+    var side = new Float64Array(L.length), i;
+    for (i = 0; i < L.length; i++) { side[i] = (L[i] - R[i]) / 2;
+      if ((i & 262143) === 262143 && !(await tick(0.1 * i / Math.max(1, L.length)))) return null; }
+    var lp = biquadCoeffs("lp", sr, 1300, 0.7071, 0);
+    var sl1 = await biquadRunAsync(side, lp, function () { return tick(0.35); }); if (!sl1) return null;
+    var sl2 = await biquadRunAsync(sl1.reverse(), lp, function () { return tick(0.65); }); if (!sl2) return null;
+    var sideLow = sl2.reverse();
+    var outL = new Float64Array(L.length), outR = new Float64Array(R.length);
+    var k = clamp(strength, 0, 1);
+    for (i = 0; i < L.length; i++) { var mid = (L[i] + R[i]) / 2;
+      var sd = side[i] - sideLow[i] * k;
+      outL[i] = mid + sd; outR[i] = mid - sd;
+      if ((i & 262143) === 262143 && !(await tick(0.65 + 0.35 * i / Math.max(1, L.length)))) return null; }
+    if (!(await tick(1))) return null;
+    return [outL, outR];
+  }
   function autoChain(L, R, sr, p, an) {
     var xL = Float64Array.from(L), xR = Float64Array.from(R), i;
     if (p.raw) { for (i = 0; i < xL.length; i++) { xL[i] = sanitize(xL[i]); xR[i] = sanitize(xR[i]); } return [xL, xR]; }
@@ -3111,7 +3132,8 @@
     if (p.raw) { for (i = 0; i < xL.length; i++) { xL[i] = sanitize(xL[i]); xR[i] = sanitize(xR[i]);
       if ((i & 131071) === 131071 && !(await stage(0.5))) return null; } return [xL, xR]; }
     if (an.correlation !== null && an.correlation < -0.8)
-      for (i = 0; i < xR.length; i++) xR[i] = -xR[i];
+      for (i = 0; i < xR.length; i++) { xR[i] = -xR[i];
+        if ((i & 262143) === 262143 && !(await stage(0.02))) return null; }
     var hp = biquadCoeffs("hp", sr, 18, 0.7071, 0);
     xL = await biquadRunAsync(xL, hp, function(){return stage(0.05);}); if(!xL) return null; xR = await biquadRunAsync(xR, hp, function(){return stage(0.08);}); if(!xR) return null;
     if (!(await stage(0.1))) return null;
@@ -3125,20 +3147,24 @@
       xL = await biquadRunAsync(xL, ac, function(){return stage(0.3);}); if(!xL) return null; xR = await biquadRunAsync(xR, ac, function(){return stage(0.32);}); if(!xR) return null; }
     var lpC = biquadCoeffs("lp", sr, 120, 0.7071, 0);
     var side = new Float64Array(xL.length);
-    for (i = 0; i < xL.length; i++) side[i] = (xL[i] - xR[i]) / 2;
+    for (i = 0; i < xL.length; i++) { side[i] = (xL[i] - xR[i]) / 2;
+      if ((i & 262143) === 262143 && !(await stage(0.33))) return null; }
     var sl1 = await biquadRunAsync(side, lpC, function(){return stage(0.33);}); if(!sl1) return null;
     var sl2 = await biquadRunAsync(sl1.reverse(), lpC, function(){return stage(0.34);}); if(!sl2) return null;
     var sideLow = sl2.reverse();
     var fold = an.subCorrelation === null ? 0 : clamp((0.5 - an.subCorrelation) / 0.5, 0, 1);
     for (i = 0; i < xL.length; i++) { var mid = (xL[i] + xR[i]) / 2;
-      var sd = (side[i] - sideLow[i] * fold) * p.width; xL[i] = mid + sd; xR[i] = mid - sd; }
+      var sd = (side[i] - sideLow[i] * fold) * p.width; xL[i] = mid + sd; xR[i] = mid - sd;
+      if ((i & 262143) === 262143 && !(await stage(0.35))) return null; }
     if (!(await stage(0.35))) return null;
     if (an.sibilanceRatio > 0.15 && p.deess > 0) {
       var hc = biquadCoeffs("hp", sr, 5000, 0.7071, 0);
       for (var ch = 0; ch < 2; ch++) { var src = ch ? xR : xL, hf = await biquadRunAsync(src, hc, function(){return stage(0.4);}); if(!hf) return null;
-        var e = envelopeFollower(hf, sr, 1, 60), out = new Float64Array(src.length);
+        var e = await envelopeFollowerAsync(hf, sr, 1, 60, function(){return stage(0.42);}); if(!e) return null;
+        var out = new Float64Array(src.length);
         for (var j = 0; j < src.length; j++) { var gr = clamp((lin2db(Math.max(e[j], 1e-9)) + 30) / 20, 0, 1) * p.deess * 0.7;
-          out[j] = src[j] - hf[j] * gr; }
+          out[j] = src[j] - hf[j] * gr;
+          if ((j & 262143) === 262143 && !(await stage(0.44))) return null; }
         if (ch) xR = out; else xL = out; }
       if (!(await stage(0.45))) return null; }
     if (p.warmth > 0.01) {
@@ -3148,7 +3174,8 @@
       var wL = await jaL.processAsync(xL, jaTick), wR = wL && await jaR.processAsync(xR, jaTick);
       if (!wL || !wR) return null;
       var mixAmt = p.warmth * 0.5;
-      for (i = 0; i < xL.length; i++) { xL[i] += (wL[i] - xL[i]) * mixAmt; xR[i] += (wR[i] - xR[i]) * mixAmt; } }
+      for (i = 0; i < xL.length; i++) { xL[i] += (wL[i] - xL[i]) * mixAmt; xR[i] += (wR[i] - xR[i]) * mixAmt;
+        if ((i & 262143) === 262143 && !(await stage(0.55))) return null; } }
     if (!(await stage(0.6))) return null;
     if (p.comp > 0.01) { xL = await parallelCompAsync(xL, sr, { wet: p.comp * 0.6 }, function(){return stage(0.65);}); if(!xL) return null; xR = await parallelCompAsync(xR, sr, { wet: p.comp * 0.6 }, function(){return stage(0.68);}); if(!xR) return null; }
     if (!(await stage(0.7))) return null;
@@ -3164,8 +3191,10 @@
         mbR.processInto(xR.subarray(s0, e0), oR.subarray(s0, e0));
         if (!(await stage(0.8 + 0.1 * e0 / xL.length))) return null; }
       xL = oL; xR = oR; }
-    if (p.translation > 0 || p.translationForce > 0) { var tg = translationGuard(xL, xR, sr,
-        clamp(Math.max(p.translation * clamp((-(an.monoLossDb || 0) - 2) / 2, 0, 1), p.translationForce || 0), 0, 1));
+    if (p.translation > 0 || p.translationForce > 0) { var tg = await translationGuardAsync(xL, xR, sr,
+        clamp(Math.max(p.translation * clamp((-(an.monoLossDb || 0) - 2) / 2, 0, 1), p.translationForce || 0), 0, 1),
+        { budgetMs: 8, isCancelled: null, onProgress: function (f) { stage(0.9 + 0.04 * f); } });
+      if (!tg) return null;
       xL = tg[0]; xR = tg[1]; }
     if (p.driveDb > 0.01) {
       for (var ac2 = 0; ac2 < 2; ac2++) { var ad = createAdaaCeiling({ ceilingDb: p.ceilingDb, driveDb: p.driveDb });
@@ -3173,6 +3202,7 @@
         for (var as0 = 0; as0 < ax.length; as0 += 16384) { var ae0 = Math.min(ax.length, as0 + 16384);
           ad.processInto(ax.subarray(as0, ae0), ax.subarray(as0, ae0));
           if (!(await stage(0.95))) return null; } } }
+    if (!(await stage(0.95))) return null;
     if (!(await stage(1))) return null;
     return [xL, xR];
   }
@@ -3200,7 +3230,8 @@
     // the makeup, ceiling enforcement stays last. before = original.
     var hrStage0 = headroomStage0(before.truePeakDb);
     if (hrStage0.deltaDb < 0) { var hrG = db2lin(hrStage0.deltaDb);
-      for (var hrI = 0; hrI < L.length; hrI++) { L[hrI] *= hrG; R[hrI] *= hrG; } }
+      for (var hrI = 0; hrI < L.length; hrI++) { L[hrI] *= hrG; R[hrI] *= hrG;
+        if ((hrI & 262143) === 262143 && !(await tick(0.08))) return null; } }
     var macros = opts.macros || {}, pref = opts.preference || {};
     var base = {
       eqAmt: strength, air: clamp(((macros.air || 0) + clamp(pref.air || 0, -0.3, 0.3)) * strength, 0, 1),
@@ -3303,6 +3334,7 @@
       for (var s0 = 0; s0 + capN <= L.length; s0 += win) {
         var ee = 0; for (var ii2 = s0; ii2 < s0 + capN; ii2 += 16) ee += L[ii2] * L[ii2] + R[ii2] * R[ii2];
         if (ee > bestE) { bestE = ee; bestS = s0; }
+        if (!(await tick(0.08))) return null;
       }
       cL = L.slice(bestS, bestS + capN); cR = R.slice(bestS, bestS + capN);
     }
@@ -3314,7 +3346,8 @@
       var an1 = await autoAnalyseAsync(out[0], out[1], sr, sub(cf0+(cf1-cf0)*0.6,cf0+(cf1-cf0)*0.75)); if(!an1) return null;
       var gDb = an1.lufs === null ? 0 : clamp(effTarget - an1.lufs, -48, 48);
       var g = db2lin(gDb);
-      for (var i = 0; i < out[0].length; i++) { out[0][i] *= g; out[1][i] *= g; }
+      for (var i = 0; i < out[0].length; i++) { out[0][i] *= g; out[1][i] *= g;
+        if ((i & 262143) === 262143 && !(await tick(cf0 + (cf1 - cf0) * 0.75))) return null; }
       // Candidate scoring: sample-peak proxy analysis (light) + fast
       // polyphase TP ceiling trim with 1.0 dB margin. Exact radius-192
       // enforcement runs on the winner below, which also restores the
@@ -3323,7 +3356,8 @@
         var tpF = await truePeakFastLinAsync([out[0], out[1]], sub(cf0+(cf1-cf0)*0.75,cf0+(cf1-cf0)*0.85)); if(tpF===null) return null;
         var ceilLin = db2lin(ceilingDb - FAST_TP_MARGIN_DB), gd = 0;
         if (tpF > ceilLin) { var gg = ceilLin / tpF; gd = 20 * Math.log10(gg);
-          for (var ii = 0; ii < out[0].length; ii++) { out[0][ii] *= gg; out[1][ii] *= gg; } }
+          for (var ii = 0; ii < out[0].length; ii++) { out[0][ii] *= gg; out[1][ii] *= gg;
+            if ((ii & 262143) === 262143 && !(await tick(cf0 + (cf1 - cf0) * 0.85))) return null; } }
         return { gainDb: gd };
       })();
       var an2 = await autoAnalyseAsync(out[0], out[1], sr, sub(cf0+(cf1-cf0)*0.85,cf1)); if(!an2) return null;
@@ -3339,7 +3373,8 @@
       var fan = await autoAnalyseAsync(fullOut[0], fullOut[1], sr, sub(0.8,0.84)); if(!fan) return null;
       var fgDb = fan.lufs === null ? 0 : clamp(effTarget - fan.lufs, -48, 48);
       var fg = db2lin(fgDb);
-      for (var fi = 0; fi < fullOut[0].length; fi++) { fullOut[0][fi] *= fg; fullOut[1][fi] *= fg; }
+      for (var fi = 0; fi < fullOut[0].length; fi++) { fullOut[0][fi] *= fg; fullOut[1][fi] *= fg;
+        if ((fi & 262143) === 262143 && !(await tick(0.84))) return null; }
       best.out = fullOut; best.gainDb = fgDb; best.ceilGainDb = 0;
     }
     var winCeil = await enforceCeilingAsync(best.out[0], best.out[1], ceilingDb, sub(0.84,0.92)); if(!winCeil) return null; // exact radius-192, winner only
@@ -3364,7 +3399,8 @@
         effTarget - best.after.lufs);
     if (restoreDb > 0.01) {
       var rg = db2lin(restoreDb);
-      for (var ri = 0; ri < best.out[0].length; ri++) { best.out[0][ri] *= rg; best.out[1][ri] *= rg; }
+      for (var ri = 0; ri < best.out[0].length; ri++) { best.out[0][ri] *= rg; best.out[1][ri] *= rg;
+        if ((ri & 262143) === 262143 && !(await tick(0.95))) return null; }
       var reCeil = await enforceCeilingAsync(best.out[0], best.out[1], ceilingDb, sub(0.95,0.98)); if(!reCeil) return null; // exact re-verify
       best.ceilGainDb += restoreDb + reCeil.gainDb;
       best.gainDb += restoreDb;
@@ -3424,9 +3460,10 @@
     if (opts.bypass || mixStrength === 0) {
       var bn = Math.max.apply(null, stems.map(function (s) { return s.L.length; }));
       var bL = new Float64Array(bn), bR = new Float64Array(bn);
-      stems.forEach(function (st) { for (var i = 0; i < bn; i++) {
-        bL[i] += sanitize(st.L[i]); bR[i] += sanitize((st.R || st.L)[i]); } });
-      var ban = await autoAnalyseAsync(bL, bR, sr, sub(0.02,0.2));
+      for (var bi2 = 0; bi2 < stems.length; bi2++) { var bst = stems[bi2];
+        for (var i = 0; i < bn; i++) { bL[i] += sanitize(bst.L[i]); bR[i] += sanitize((bst.R || bst.L)[i]);
+          if ((i & 262143) === 262143 && !(await tick(0.02))) return null; } }
+      var ban = await autoAnalyseAsync(bL, bR, sr, sub(0.02,0.2)); if (!ban) return null;
       return { L: bL, R: bR, before: ban, after: ban,
         moves: [{ stage: "bypass", delta: 0, reason: "raw stem sum, bit-identical to summing stems" }],
         stemGainsDb: {}, maskingReductionDb: 0, objective: 0, baselineObjective: 0, trimDb: 0 };
@@ -3440,9 +3477,10 @@
 
     if (allQuiet) { var qn = Math.max.apply(null, stems.map(function (s) { return s.L.length; }));
       var qL = new Float64Array(qn), qR = new Float64Array(qn);
-      stems.forEach(function (st) { for (var i = 0; i < qn; i++) {
-        qL[i] += sanitize(st.L[i]); qR[i] += sanitize((st.R || st.L)[i]); } });
-      var qan = await autoAnalyseAsync(qL, qR, sr, sub(0.02,0.2));
+      for (var qi2 = 0; qi2 < stems.length; qi2++) { var qst = stems[qi2];
+        for (var i = 0; i < qn; i++) { qL[i] += sanitize(qst.L[i]); qR[i] += sanitize((qst.R || qst.L)[i]);
+          if ((i & 262143) === 262143 && !(await tick(0.02))) return null; } }
+      var qan = await autoAnalyseAsync(qL, qR, sr, sub(0.02,0.2)); if (!qan) return null;
       return { L: qL, R: qR, before: qan, after: qan,
         moves: [{ stage: "near-silence-gate", delta: 0, reason: "all stems below -70 LUFS: raw sum, no artefact amplification",
           evidence: { value: qan.lufs, bound: -70, margin: null, firstFailure: null, seed: opts.seed || 1337,
@@ -3481,30 +3519,34 @@
           pr.gDb += pr.extraDb; pr.post += pr.extraDb; }
       });
     }
-    prepared.forEach(function (pr) {
-      var g = db2lin(pr.gDb);
-      pr.gL = new Float64Array(n); pr.gR = new Float64Array(n);
-      for (var i = 0; i < n; i++) { pr.gL[i] = sanitize(pr.st.L[i]) * g;
-        pr.gR[i] = sanitize((pr.st.R || pr.st.L)[i]) * g; }
-      stemGainsDb[pr.st.name] = pr.gDb;
-      moves.push({ stage: "fxnorm-level:" + pr.st.name, delta: pr.gDb,
-        reason: "stem LUFS " + (pr.an.lufs === null ? "silence" : pr.an.lufs.toFixed(2)) +
-          " -> priority target " + pr.want.toFixed(1) +
-          (pr.extraDb ? "; relative priority attenuation " + pr.extraDb.toFixed(2) +
+    for (var ppi = 0; ppi < prepared.length; ppi++) { var pr2 = prepared[ppi];
+      var g = db2lin(pr2.gDb);
+      pr2.gL = new Float64Array(n); pr2.gR = new Float64Array(n);
+      for (var i = 0; i < n; i++) { pr2.gL[i] = sanitize(pr2.st.L[i]) * g;
+        pr2.gR[i] = sanitize((pr2.st.R || pr2.st.L)[i]) * g;
+        if ((i & 262143) === 262143 && !(await tick(0.2))) return null; }
+      stemGainsDb[pr2.st.name] = pr2.gDb;
+      moves.push({ stage: "fxnorm-level:" + pr2.st.name, delta: pr2.gDb,
+        reason: "stem LUFS " + (pr2.an.lufs === null ? "silence" : pr2.an.lufs.toFixed(2)) +
+          " -> priority target " + pr2.want.toFixed(1) +
+          (pr2.extraDb ? "; relative priority attenuation " + pr2.extraDb.toFixed(2) +
             " dB (masker pulled down, quiet priority stem not boosted past +12)" : "") });
-    });
+    }
     var duckEnergyTot = 0, duckTotalTot = 0;
     for (var di = 0; di < prepared.length; di++) { var pr = prepared[di];
       var sL = pr.gL, sR = pr.gR;
       if (pr.st !== top) {
-        var dL = spectralDuck(sL, topPrep.gL, sr, 6 * mixStrength),
-            dR = spectralDuck(sR, topPrep.gR, sr, 6 * mixStrength);
+        var dL = await spectralDuckAsync(sL, topPrep.gL, sr, 6 * mixStrength, sub(0.2, 0.21));
+        if (!dL) return null;
+        var dR = await spectralDuckAsync(sR, topPrep.gR, sr, 6 * mixStrength, sub(0.21, 0.22));
+        if (!dR) return null;
         sL = dL.out; sR = dR.out;
         duckEnergyTot += dL.duckEnergy + dR.duckEnergy;
         duckTotalTot += dL.totalEnergy + dR.totalEnergy;
         moves.push({ stage: "collision-duck:" + pr.st.name, delta: -dL.reductionDb, reason: "masker energy removed in colliding bins under gained priority stem " + top.name + " (energy metric, not audibility)" });
       }
-      for (var i = 0; i < n; i++) { mixL[i] += sanitize(sL[i]); mixR[i] += sanitize(sR[i]); }
+      for (var i = 0; i < n; i++) { mixL[i] += sanitize(sL[i]); mixR[i] += sanitize(sR[i]);
+        if ((i & 262143) === 262143 && !(await tick(0.22))) return null; }
       if(!(await tick(0.22))) return null;
     }
     maskingReductionDb = duckTotalTot > 0 ?
@@ -3558,6 +3600,42 @@
     var cropped = new Float64Array(origLen);
     for (i = 0; i < origLen; i++) { var j = N + i;
       cropped[i] = norm[j] > 0.25 * normMax ? out[j] / norm[j] : sanitize(masker[j]); }
+    return { out: cropped, duckEnergy: duckEnergy, totalEnergy: totalEnergy,
+      reductionDb: totalEnergy > 0 ? -10 * Math.log10(Math.max(1 - duckEnergy / totalEnergy, 1e-9)) : 0 };
+  }
+  /* Chunked twin of spectralDuck: identical STFT math/order per frame,
+     yields between frames via makeYielder, cancel -> null. */
+  async function spectralDuckAsync(masker0, priority0, sr, depthDb, opts) {
+    var tick = makeYielder(opts || {});
+    var N = 2048, hop = 512, win = new Float64Array(N), i, k;
+    for (i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
+    var origLen = masker0.length;
+    var masker = new Float64Array(origLen + 2 * N), priority = new Float64Array(origLen + 2 * N);
+    for (i = 0; i < origLen; i++) { masker[N + i] = sanitize(masker0[i]);
+      priority[N + i] = sanitize(priority0[i]);
+      if ((i & 262143) === 262143 && !(await tick(0.02))) return null; }
+    var out = new Float64Array(masker.length), norm = new Float64Array(masker.length);
+    var duckEnergy = 0, totalEnergy = 0, frames = Math.max(1, Math.floor((masker.length - N) / hop) + 1), fr = 0;
+    for (var s = 0; s + N <= masker.length; s += hop, fr++) {
+      var mr = new Float64Array(N), mi = new Float64Array(N), pr = new Float64Array(N), pi = new Float64Array(N);
+      for (i = 0; i < N; i++) { mr[i] = sanitize(masker[s + i]) * win[i]; pr[i] = sanitize(priority[s + i]) * win[i]; }
+      fft(mr, mi, false); fft(pr, pi, false);
+      for (k = 0; k < N; k++) {
+        var mm = Math.hypot(mr[k], mi[k]), pm = Math.hypot(pr[k], pi[k]);
+        totalEnergy += mm * mm;
+        if (pm > mm * 0.5 && mm > 1e-9) { var g = db2lin(-depthDb * clamp(pm / (pm + mm), 0, 1));
+          duckEnergy += mm * mm * (1 - g * g); mr[k] *= g; mi[k] *= g; }
+      }
+      fft(mr, mi, true);
+      for (i = 0; i < N; i++) { out[s + i] += mr[i] * win[i]; norm[s + i] += win[i] * win[i]; }
+      if ((fr & 15) === 15 && !(await tick(0.02 + 0.93 * fr / frames))) return null;
+    }
+    var normMax = 0; for (i = 0; i < norm.length; i++) if (norm[i] > normMax) normMax = norm[i];
+    var cropped = new Float64Array(origLen);
+    for (i = 0; i < origLen; i++) { var j = N + i;
+      cropped[i] = norm[j] > 0.25 * normMax ? out[j] / norm[j] : sanitize(masker[j]);
+      if ((i & 262143) === 262143 && !(await tick(0.98))) return null; }
+    if (!(await tick(1))) return null;
     return { out: cropped, duckEnergy: duckEnergy, totalEnergy: totalEnergy,
       reductionDb: totalEnergy > 0 ? -10 * Math.log10(Math.max(1 - duckEnergy / totalEnergy, 1e-9)) : 0 };
   }
@@ -3994,7 +4072,7 @@
     for (var ci = 0; ci < chans.length; ci++) {
       var ch = chans[ci], n = ch.length;
       for (i = 0; i < n - 1; i++) {
-        if ((i & 16383) === 16383) { done += 16384; yield { done: Math.min(done, total), total: total }; }
+        if ((i & 2047) === 2047) { done += 2048; yield { done: Math.min(done, total), total: total }; }
         var e0 = Math.abs(ch[i]), e1 = Math.abs(ch[i + 1]);
         if (e0 <= thresh && e1 <= thresh) continue;
         var lo = i - FAST_TP_R + 1;
@@ -4020,7 +4098,7 @@
     opts = opts || {};
     var budget = opts.budgetMs || 12, g = fastTpScan(channels), r = g.next(), t0 = Date.now();
     while (!r.done) {
-      if (opts.onProgress && r.value && r.value.total) opts.onProgress(r.value.done / r.value.total);
+      if (opts.onProgress && r.value && r.value.total) opts.onProgress(Math.min(1, r.value.done / r.value.total));
       if (opts.isCancelled && opts.isCancelled()) return null;
       if (Date.now() - t0 >= budget) {
         await new Promise(function (res) { setTimeout(res, 0); });
@@ -5764,7 +5842,7 @@
     envelopeFollowerAsync: envelopeFollowerAsync,
     createBoundedResidualSlot: createBoundedResidualSlot,
     AUTO_TARGETS: AUTO_TARGETS, autoAnalyse: autoAnalyse, autoMaster: autoMaster,
-    autoMixStems: autoMixStems, autoMasterAsync: autoMasterAsync, autoMixStemsAsync: autoMixStemsAsync, createAutoController: createAutoController, lufsIntegrated: lufsIntegrated, translationGuard: translationGuard,
+    autoMixStems: autoMixStems, autoMasterAsync: autoMasterAsync, autoMixStemsAsync: autoMixStemsAsync, createAutoController: createAutoController, lufsIntegrated: lufsIntegrated, translationGuard: translationGuard, translationGuardAsync: translationGuardAsync, spectralDuck: spectralDuck, spectralDuckAsync: spectralDuckAsync,
     createSpscRing: createSpscRing, spscRingFromBuffer: spscRingFromBuffer, SPSC_HEADER_INTS: SPSC_HEADER_INTS,
     analyzeAsync: analyzeAsync, truePeakFastLin: truePeakFastLin, truePeakFastLinAsync: truePeakFastLinAsync, FAST_TP_MARGIN_DB: FAST_TP_MARGIN_DB, createErrorLog: createErrorLog, dynamicEqProcess: dynamicEqProcess, sidechainDuckProcess: sidechainDuckProcess,
     masterCompProcess: masterCompProcess, fdnReverbProcess: fdnReverbProcess, assistantProposals: assistantProposals,
